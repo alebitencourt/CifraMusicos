@@ -41,6 +41,9 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .song{white-space:pre;font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:19px;line-height:1.65;overflow-wrap:normal;font-variant-ligatures:none;tab-size:4;width:max-content;min-width:100%}
 .song .section{display:block;color:var(--gold);font-size:15px;font-weight:800;letter-spacing:.8px;margin:24px 0 8px}
 .song .chord{color:var(--gold);font-weight:800}
+.song .chord[contenteditable]{border-radius:4px;cursor:text;outline:1px dashed transparent;outline-offset:2px;transition:background .15s,outline-color .15s}
+.song .chord[contenteditable]:hover{background:#f0b84b18;outline-color:#f0b84b66}
+.song .chord[contenteditable]:focus{background:#f0b84b24;outline-color:var(--gold)}
 .song .cue{color:#7fd3ad;font-style:italic}
 .song .lyric{color:#f4f6f8}
 .song .blank{height:12px}
@@ -292,6 +295,26 @@ function transposeLine(line,from,to){
    if(isBareNoteAtStartOfLyric(whole,index,chord))return chord;
    return transposeChord(chord,semitones,preferFlats);
  });
+}
+function replaceChordInSource(lineIndex,chordIndex,replacement){
+ const rawLines=$('source').value.split(/\r?\n/);
+ if(lineIndex<0||lineIndex>=rawLines.length)return false;
+ const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ const line=rawLines[lineIndex];
+ let validIndex=0,match;
+ while((match=pattern.exec(line))!==null){
+   const before=line.slice(Math.max(0,match.index-1),match.index);
+   const after=line.slice(pattern.lastIndex,pattern.lastIndex+1);
+   if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))continue;
+   if(isBareNoteAtStartOfLyric(line,match.index,match[0]))continue;
+   if(validIndex===chordIndex){
+     rawLines[lineIndex]=line.slice(0,match.index)+replacement+line.slice(pattern.lastIndex);
+     $('source').value=rawLines.join('\n');
+     return true;
+   }
+   validIndex++;
+ }
+ return false;
 }
 function stepKey(direction){
  const lines=$('source').value.split(/\r?\n/).map(cleanLine),original=detectOriginalKey(lines);
@@ -675,7 +698,7 @@ function render(){
  $('rendered').innerHTML='';
  $('rendered').hidden=false;$('pdfPages').hidden=true;
  if(pdfDocument)$('pdfViewBtn').hidden=!pdfTextAvailable;
- lines.forEach(line=>{
+ lines.forEach((line,lineIndex)=>{
    const div=document.createElement('div');
    if(!line.trim()){div.className='blank';div.innerHTML='&nbsp;';}
    else if(/^\[.*\]$/.test(line.trim())){div.className='section';div.textContent=line.replace(/[\[\]]/g,'');}
@@ -693,9 +716,57 @@ function render(){
      }
      if(last===0)div.textContent=line;else div.appendChild(document.createTextNode(line.slice(last)));
    }
+   let chordIndex=0;
+   for(const chord of div.querySelectorAll('.chord')){
+     chord.contentEditable='true';
+     chord.spellcheck=false;
+     chord.dataset.original=chord.textContent;
+     chord.dataset.lineIndex=String(lineIndex);
+     chord.dataset.chordIndex=String(chordIndex++);
+     chord.setAttribute('role','textbox');
+     chord.setAttribute('aria-label',`Editar acorde ${chord.textContent}`);
+   }
    $('rendered').appendChild(div);
  });
  $('status').textContent='Leitor atualizado. Marcações numéricas removidas.';persist();
+}
+async function syncEditedSongToLibrary(){
+ const selected=selectedLibrarySong();
+ if(!selected)return true;
+ try{
+   const entry=await libraryRequest('readonly','get',selected.nameKey);
+   if(!entry)return true;
+   entry.sourceText=$('source').value;
+   entry.updatedAt=Date.now();
+   await libraryRequest('readwrite','put',entry);
+   await refreshSongLibrary(entry.nameKey);
+   return true;
+ }catch(error){
+   return false;
+ }
+}
+async function commitChordEdit(chord){
+ const value=chord.textContent.trim();
+ const validChord=/^[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?(?:\/[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?)?$/;
+ if(!validChord.test(value)){
+   chord.textContent=chord.dataset.original;
+   $('status').textContent='Acorde inválido. Use, por exemplo, C, Am7, F#, Bb ou G/B.';
+   return;
+ }
+ if(value===chord.dataset.original)return;
+ const preparedLines=$('source').value.split(/\r?\n/).map(cleanLine);
+ const fromKey=detectOriginalKey(preparedLines),toKey=$('toKey').value;
+ const semitones=fromKey&&toKey&&fromKey in NOTE_PITCH&&toKey in NOTE_PITCH?(NOTE_PITCH[toKey]-NOTE_PITCH[fromKey]+12)%12:0;
+ const sourceValue=semitones?transposeChord(value,-semitones,fromKey.includes('b')):value;
+ if(!replaceChordInSource(Number(chord.dataset.lineIndex),Number(chord.dataset.chordIndex),sourceValue)){
+   chord.textContent=chord.dataset.original;
+   $('status').textContent='Não consegui localizar este acorde no texto original. Nenhuma alteração foi feita.';
+   return;
+ }
+ persist();
+ const libraryUpdated=await syncEditedSongToLibrary();
+ render();
+ $('status').textContent=libraryUpdated?`Acorde alterado de ${chord.dataset.original} para ${value}.`:`Acorde corrigido nesta tela, mas não foi possível atualizar a biblioteca.`;
 }
 function beep(accent){
  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -789,6 +860,28 @@ window.addEventListener('resize',()=>{if(pdfDocument)requestAnimationFrame(resiz
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&metroTimer)stopMetro();});
 document.addEventListener('keydown',e=>{if(e.target.isContentEditable||['TEXTAREA','INPUT','SELECT','BUTTON'].includes(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;if(e.code==='Space'){e.preventDefault();toggleScroll();}if(e.key.toLowerCase()==='m')metroTimer?stopMetro():startMetro();if(e.key==='Home')$('topBtn').click();});
 $('wordFile').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(file)await importMusicFile(file);});
+$('rendered').addEventListener('focusin',event=>{
+ const chord=event.target.closest('.chord[contenteditable]');
+ if(chord){chord.dataset.original=chord.textContent;requestAnimationFrame(()=>getSelection()?.selectAllChildren(chord));}
+});
+$('rendered').addEventListener('keydown',event=>{
+ const chord=event.target.closest('.chord[contenteditable]');
+ if(!chord)return;
+ if(event.key==='Enter'){event.preventDefault();chord.blur();}
+ else if(event.key==='Escape'){event.preventDefault();chord.textContent=chord.dataset.original;chord.dataset.cancelled='true';chord.blur();}
+});
+$('rendered').addEventListener('paste',event=>{
+ const chord=event.target.closest('.chord[contenteditable]');
+ if(!chord)return;
+ event.preventDefault();
+ chord.textContent=event.clipboardData.getData('text/plain').replace(/\s+/g,'').slice(0,12);
+});
+$('rendered').addEventListener('focusout',event=>{
+ const chord=event.target.closest('.chord[contenteditable]');
+ if(!chord)return;
+ if(chord.dataset.cancelled){delete chord.dataset.cancelled;return;}
+ commitChordEdit(chord);
+});
 $('pdfViewBtn').onclick=()=>{
  const showText=!$('pdfPages').hidden;
  $('pdfPages').hidden=showText;$('rendered').hidden=!showText;
