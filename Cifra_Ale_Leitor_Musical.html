@@ -117,6 +117,10 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
  body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
  body.fullscreen{padding-bottom:0}
  body.fullscreen .mobile-dock{display:none}
+ body.fullscreen header{min-height:58px;padding:5px 12px;padding-top:calc(5px + env(safe-area-inset-top))}
+ body.fullscreen main{max-width:none;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+ body.fullscreen .viewer{width:100%;height:calc(100dvh - 58px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;padding:20px 18px 48px;border-radius:14px}
+ body.fullscreen .full-scroll-control{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}
 }
 @media(max-width:480px){
  header{padding:6px 12px}
@@ -199,6 +203,7 @@ const STORAGE_KEY='cifraAleLeitor.v2';
 const LIBRARY_DB='cifraAleBiblioteca',LIBRARY_DB_VERSION=2,LIBRARY_STORE='songs',LIBRARY_SETTINGS='settings';
 let songLibraryCache=[];
 let chordPlacementActive=false,chordInsertDrag=null,chordPendingPlacement=null;
+let fallbackFullscreen=false;
 const NOTE_PITCH={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
 const SHARP_NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
@@ -1022,11 +1027,44 @@ $('slowerBtn').onclick=()=>{$('speed').value=Math.max(1,Number($('speed').value)
 $('fasterBtn').onclick=()=>{$('speed').value=Math.min(100,Number($('speed').value)+1);$('speed').oninput();};
 $('volume').oninput=()=>persist();
 $('tapBtn').onclick=()=>{const now=performance.now();if(lastTap&&now-lastTap<2000){taps.push(60000/(now-lastTap));if(taps.length>5)taps.shift();const avg=taps.reduce((a,b)=>a+b,0)/taps.length;$('bpm').value=String(Math.round(avg));$('bpm').oninput();}else taps=[];lastTap=now;$('status').textContent=taps.length?`Tap tempo: ${Math.round(taps.reduce((a,b)=>a+b,0)/taps.length)} BPM`:'Toque mais vezes no ritmo para calcular o andamento.';};
-$('fullBtn').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch{$('status').textContent='A tela cheia não está disponível neste navegador.';}};
-document.addEventListener('fullscreenchange',()=>{const active=Boolean(document.fullscreenElement);document.body.classList.toggle('fullscreen',active);$('fullBtn').textContent=active?'Sair da tela cheia':'Tela cheia';if(pdfDocument)requestAnimationFrame(resizePdfPages);});
+$('fullBtn').onclick=async()=>{
+ if(fallbackFullscreen){
+  setFullscreenUi(false);
+  return;
+ }
+ if(document.fullscreenElement&&document.exitFullscreen){
+  await document.exitFullscreen();
+  return;
+ }
+ const isIPhone=/iPhone|iPod/i.test(navigator.userAgent);
+ try{
+  if(!isIPhone&&document.fullscreenEnabled&&document.documentElement.requestFullscreen){
+   await document.documentElement.requestFullscreen();
+  }else{
+   setFullscreenUi(true,true);
+  }
+ }catch{
+  setFullscreenUi(true,true);
+ }
+};
+function setFullscreenUi(active,fallback=false){
+ fallbackFullscreen=active&&fallback;
+ document.body.classList.toggle('fullscreen',active);
+ $('fullBtn').textContent=active?'Sair da tela cheia':'Tela cheia';
+ $('fullBtn').setAttribute('aria-pressed',String(active));
+ if(pdfDocument)requestAnimationFrame(resizePdfPages);
+ requestAnimationFrame(()=>{$('viewer').scrollTop=0;});
+}
+document.addEventListener('fullscreenchange',()=>setFullscreenUi(Boolean(document.fullscreenElement)));
 window.addEventListener('resize',()=>{if(pdfDocument)requestAnimationFrame(resizePdfPages);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&metroTimer)stopMetro();});
-document.addEventListener('keydown',e=>{if(e.target.isContentEditable||['TEXTAREA','INPUT','SELECT','BUTTON'].includes(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;if(e.code==='Space'){e.preventDefault();toggleScroll();}if(e.key.toLowerCase()==='m')metroTimer?stopMetro():startMetro();if(e.key==='Home')$('topBtn').click();});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&fallbackFullscreen){e.preventDefault();setFullscreenUi(false);return;}
+ if(e.target.isContentEditable||['TEXTAREA','INPUT','SELECT','BUTTON'].includes(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.code==='Space'){e.preventDefault();toggleScroll();}
+ if(e.key.toLowerCase()==='m')metroTimer?stopMetro():startMetro();
+ if(e.key==='Home')$('topBtn').click();
+});
 $('wordFile').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(file)await importMusicFile(file);});
 $('chordInsertToggle').onclick=()=>{
  const open=!$('chordInserter').classList.contains('open');
