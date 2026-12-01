@@ -55,6 +55,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .chord-inserter input{min-width:0;text-transform:none}
 .chord-inserter-hint{margin-top:8px;color:var(--muted);font-size:11px;line-height:1.4}
 .song.chord-placement-active .lyric{cursor:crosshair}
+.song .chord-placement-preview{display:inline-block;min-width:28px;margin:0 2px;padding:0 4px;color:#07170f;background:var(--green);border-radius:5px;box-shadow:0 0 0 2px #07170f,0 0 0 4px #73e0b555;font-weight:800}
 .song .cue{color:#7fd3ad;font-style:italic}
 .song .lyric{color:#f4f6f8}
 .song .blank{height:12px}
@@ -184,8 +185,9 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 </main>
 <div class="chord-inserter" id="chordInserter">
  <div class="chord-inserter-head"><span>Novo acorde</span><span class="chord-drag-handle" id="chordDragHandle" aria-label="Arrastar caixa">⋮⋮ Arrastar</span><button class="chord-inserter-close" id="chordInsertClose" type="button" aria-label="Fechar caixa">×</button></div>
- <div class="row"><input id="newChord" type="text" value="C" aria-label="Novo acorde" maxlength="16" autocomplete="off"><button id="placeChordBtn" type="button">Inserir</button></div>
- <div class="chord-inserter-hint" id="chordInsertHint">Digite o acorde e toque em Inserir. Depois, toque no ponto exato da cifra. Para remover um acorde, toque nele, apague e confirme.</div>
+ <div class="row"><input id="newChord" type="text" value="C" aria-label="Novo acorde" maxlength="16" autocomplete="off"><button id="placeChordBtn" type="button">Escolher local</button></div>
+ <button id="confirmChordBtn" type="button" hidden style="width:100%;margin-top:8px">Confirmar posição</button>
+ <div class="chord-inserter-hint" id="chordInsertHint">Digite o acorde, escolha o local e só então confirme. Para remover um acorde, toque nele, apague e confirme.</div>
 </div>
 <script src="assets/pdf-offline.js"></script>
 <script>
@@ -196,7 +198,7 @@ let libraryDbPromise=null,currentFileBlob=null,currentFileName='',currentFileTyp
 const STORAGE_KEY='cifraAleLeitor.v2';
 const LIBRARY_DB='cifraAleBiblioteca',LIBRARY_DB_VERSION=2,LIBRARY_STORE='songs',LIBRARY_SETTINGS='settings';
 let songLibraryCache=[];
-let chordPlacementActive=false,chordInsertDrag=null;
+let chordPlacementActive=false,chordInsertDrag=null,chordPendingPlacement=null;
 const NOTE_PITCH={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
 const SHARP_NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
@@ -812,14 +814,47 @@ function placeChordOnLine(lineElement,clientX,clientY){
  const rawPrepared=preparedLines[lineIndex];
  const sourceOffset=mapped.boundaries[offset]??rawPrepared.length;
  const sourceBefore=rawPrepared.slice(0,sourceOffset),sourceAfter=rawPrepared.slice(sourceOffset);
- rawLines[lineIndex]=sourceBefore+(sourceBefore&&!/\s$/.test(sourceBefore)?leftGap:'')+sourceChord+(sourceAfter&&!/^\s/.test(sourceAfter)?rightGap:'')+sourceAfter;
- $('source').value=rawLines.join('\n');
+ chordPendingPlacement={lineIndex,sourceOffset,sourceBefore,sourceAfter,leftGap,rightGap,sourceChord,value};
+ document.querySelectorAll('.chord-placement-preview').forEach(preview=>preview.remove());
+ const rangePoint=document.caretRangeFromPoint?document.caretRangeFromPoint(clientX,clientY):null;
+ const preview=document.createElement('span');
+ preview.className='chord-placement-preview';
+ preview.contentEditable='false';
+ preview.textContent=value;
+ if(rangePoint&&lineElement.contains(rangePoint.startContainer)){
+   const range=document.createRange();
+   range.setStart(rangePoint.startContainer,rangePoint.startOffset);
+   range.collapse(true);
+   range.insertNode(preview);
+ }else lineElement.appendChild(preview);
+ $('confirmChordBtn').hidden=false;
+ $('chordInsertHint').textContent=`Local marcado para ${value}. Confira a posição e toque em Confirmar posição.`;
+}
+function cancelChordPlacement(){
  chordPlacementActive=false;
+ chordPendingPlacement=null;
  $('rendered').classList.remove('chord-placement-active');
+ document.querySelectorAll('.chord-placement-preview').forEach(preview=>preview.remove());
+ $('confirmChordBtn').hidden=true;
+}
+async function confirmChordPlacement(){
+ if(!chordPendingPlacement)return;
+ const pending=chordPendingPlacement,rawLines=$('source').value.split(/\r?\n/);
+ if(pending.lineIndex<0||pending.lineIndex>=rawLines.length){
+   $('chordInsertHint').textContent='A cifra mudou. Escolha novamente o local.';
+   cancelChordPlacement();
+   return;
+ }
+ const sourceLine=rawLines[pending.lineIndex];
+ const cleanedLine=sourceLine.replace(/\r/g,'');
+ rawLines[pending.lineIndex]=cleanedLine.slice(0,pending.sourceOffset)+(pending.sourceBefore&&!/\s$/.test(pending.sourceBefore)?pending.leftGap:'')+pending.sourceChord+(pending.sourceAfter&&!/^\s/.test(pending.sourceAfter)?pending.rightGap:'')+cleanedLine.slice(pending.sourceOffset);
+ $('source').value=rawLines.join('\n');
+ cancelChordPlacement();
  persist();
  render();
- $('chordInsertHint').textContent=`${value} inserido. Digite outro acorde ou feche a caixa.`;
- $('status').textContent=`Novo acorde ${value} inserido na posição escolhida.`;
+ const libraryUpdated=await syncEditedSongToLibrary();
+ $('chordInsertHint').textContent=`${pending.value} inserido. Digite outro acorde ou feche a caixa.`;
+ $('status').textContent=`Novo acorde ${pending.value} inserido na posição confirmada.${libraryUpdated?'':' Não foi possível atualizar a biblioteca.'}`;
 }
 async function syncEditedSongToLibrary(){
  const selected=selectedLibrarySong();
@@ -839,6 +874,12 @@ async function syncEditedSongToLibrary(){
 async function commitChordEdit(chord){
  const value=chord.textContent.trim();
  if(!value){
+   const original=chord.dataset.original;
+   if(!window.confirm(`Remover o acorde “${original}” da cifra?`)){
+     chord.textContent=original;
+     $('status').textContent='Remoção cancelada. O acorde foi mantido.';
+     return;
+   }
    if(!removeChordFromSource(Number(chord.dataset.lineIndex),Number(chord.dataset.chordIndex))){
      chord.textContent=chord.dataset.original;
      $('status').textContent='Não consegui localizar este acorde no texto original. Nenhuma alteração foi feita.';
@@ -847,7 +888,7 @@ async function commitChordEdit(chord){
    persist();
    const libraryUpdated=await syncEditedSongToLibrary();
    render();
-   $('status').textContent=libraryUpdated?`Acorde ${chord.dataset.original} removido.`:'Acorde removido nesta tela, mas não foi possível atualizar a biblioteca.';
+   $('status').textContent=libraryUpdated?`Acorde ${original} removido.`:'Acorde removido nesta tela, mas não foi possível atualizar a biblioteca.';
    return;
  }
  if(!validChord(value)){
@@ -993,16 +1034,18 @@ $('chordInsertToggle').onclick=()=>{
  if(!open){chordPlacementActive=false;$('rendered').classList.remove('chord-placement-active');}
 };
 $('chordInsertClose').onclick=()=>{
- chordPlacementActive=false;$('rendered').classList.remove('chord-placement-active');$('chordInserter').classList.remove('open');
+ cancelChordPlacement();$('chordInserter').classList.remove('open');
 };
 $('newChord').addEventListener('input',()=>{$('newChord').value=$('newChord').value.replace(/\s+/g,'');});
 $('placeChordBtn').onclick=()=>{
  const value=$('newChord').value.trim();
  if(!validChord(value)){$('chordInsertHint').textContent='Acorde inválido. Exemplos: C, Am7, F#, Bb ou G/B.';return;}
+ cancelChordPlacement();
  chordPlacementActive=true;$('rendered').classList.add('chord-placement-active');
- $('chordInsertHint').textContent=`Toque agora no ponto da cifra onde deseja colocar ${value}.`;
+ $('chordInsertHint').textContent=`Toque no ponto da cifra onde deseja colocar ${value}; isso apenas marcará a posição.`;
  if(matchMedia('(max-width: 850px)').matches)$('viewer').scrollIntoView({block:'start'});
 };
+$('confirmChordBtn').onclick=confirmChordPlacement;
 $('chordDragHandle').addEventListener('pointerdown',event=>{
  const box=$('chordInserter'),rect=box.getBoundingClientRect();
  chordInsertDrag={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
