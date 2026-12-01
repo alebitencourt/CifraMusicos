@@ -185,7 +185,7 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 <div class="chord-inserter" id="chordInserter">
  <div class="chord-inserter-head"><span>Novo acorde</span><span class="chord-drag-handle" id="chordDragHandle" aria-label="Arrastar caixa">⋮⋮ Arrastar</span><button class="chord-inserter-close" id="chordInsertClose" type="button" aria-label="Fechar caixa">×</button></div>
  <div class="row"><input id="newChord" type="text" value="C" aria-label="Novo acorde" maxlength="16" autocomplete="off"><button id="placeChordBtn" type="button">Inserir</button></div>
- <div class="chord-inserter-hint" id="chordInsertHint">Digite o acorde e toque em Inserir. Depois, toque no ponto exato da cifra.</div>
+ <div class="chord-inserter-hint" id="chordInsertHint">Digite o acorde e toque em Inserir. Depois, toque no ponto exato da cifra. Para remover um acorde, toque nele, apague e confirme.</div>
 </div>
 <script src="assets/pdf-offline.js"></script>
 <script>
@@ -838,6 +838,18 @@ async function syncEditedSongToLibrary(){
 }
 async function commitChordEdit(chord){
  const value=chord.textContent.trim();
+ if(!value){
+   if(!removeChordFromSource(Number(chord.dataset.lineIndex),Number(chord.dataset.chordIndex))){
+     chord.textContent=chord.dataset.original;
+     $('status').textContent='Não consegui localizar este acorde no texto original. Nenhuma alteração foi feita.';
+     return;
+   }
+   persist();
+   const libraryUpdated=await syncEditedSongToLibrary();
+   render();
+   $('status').textContent=libraryUpdated?`Acorde ${chord.dataset.original} removido.`:'Acorde removido nesta tela, mas não foi possível atualizar a biblioteca.';
+   return;
+ }
  if(!validChord(value)){
    chord.textContent=chord.dataset.original;
    $('status').textContent='Acorde inválido. Use, por exemplo, C, Am7, F#, Bb ou G/B.';
@@ -857,6 +869,31 @@ async function commitChordEdit(chord){
  const libraryUpdated=await syncEditedSongToLibrary();
  render();
  $('status').textContent=libraryUpdated?`Acorde alterado de ${chord.dataset.original} para ${value}.`:`Acorde corrigido nesta tela, mas não foi possível atualizar a biblioteca.`;
+}
+function removeChordFromSource(lineIndex,chordIndex){
+ const rawLines=$('source').value.split(/\r?\n/);
+ if(lineIndex<0||lineIndex>=rawLines.length)return false;
+ const line=rawLines[lineIndex];
+ const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ let validIndex=0,match;
+ while((match=pattern.exec(line))!==null){
+   const before=line.slice(Math.max(0,match.index-1),match.index);
+   const after=line.slice(pattern.lastIndex,pattern.lastIndex+1);
+   if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))continue;
+   if(isBareNoteAtStartOfLyric(line,match.index,match[0]))continue;
+   if(validIndex===chordIndex){
+     const prefix=line.slice(0,match.index);
+     const countMatch=prefix.match(/(?:^|\s)\d+\s*$/);
+     let removalStart=countMatch?prefix.length-countMatch[0].length:match.index;
+     if(removalStart===match.index&&match.index>0&&/\s/.test(line[match.index-1]))removalStart=match.index-1;
+     const trailingEnd=/\s/.test(after)?pattern.lastIndex+1:pattern.lastIndex;
+     rawLines[lineIndex]=line.slice(0,removalStart)+line.slice(trailingEnd);
+     $('source').value=rawLines.join('\n');
+     return true;
+   }
+   validIndex++;
+ }
+ return false;
 }
 function beep(accent){
  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
