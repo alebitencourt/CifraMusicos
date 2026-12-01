@@ -44,6 +44,17 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .song .chord[contenteditable]{border-radius:4px;cursor:text;outline:1px dashed transparent;outline-offset:2px;transition:background .15s,outline-color .15s}
 .song .chord[contenteditable]:hover{background:#f0b84b18;outline-color:#f0b84b66}
 .song .chord[contenteditable]:focus{background:#f0b84b24;outline-color:var(--gold)}
+.chord-insert-toggle{position:fixed;right:24px;bottom:24px;z-index:19;display:block;min-height:40px;padding:9px 13px;box-shadow:0 8px 24px #0007}
+.chord-inserter{position:fixed;right:24px;bottom:24px;z-index:20;display:none;width:min(290px,calc(100vw - 24px));padding:12px;background:linear-gradient(150deg,#17283a,#0f1b29);border:1px solid #ffffff25;border-radius:14px;box-shadow:0 18px 50px #0009}
+.chord-inserter.open{display:block}
+.chord-inserter-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;color:var(--text);font-size:12px;font-weight:800}
+.chord-drag-handle{padding:5px 7px;border-radius:7px;background:#ffffff0d;color:var(--muted);cursor:grab;touch-action:none;user-select:none}
+.chord-inserter-close{min-height:0;padding:2px 7px;background:transparent;color:var(--muted);box-shadow:none;font-size:20px;line-height:1}
+.chord-inserter.dragging .chord-drag-handle{cursor:grabbing}
+.chord-inserter .row{align-items:stretch}
+.chord-inserter input{min-width:0;text-transform:none}
+.chord-inserter-hint{margin-top:8px;color:var(--muted);font-size:11px;line-height:1.4}
+.song.chord-placement-active .lyric{cursor:crosshair}
 .song .cue{color:#7fd3ad;font-style:italic}
 .song .lyric{color:#f4f6f8}
 .song .blank{height:12px}
@@ -122,6 +133,8 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
  .controls button{padding:9px 7px;font-size:12px}
  .mobile-dock{gap:6px;padding-right:10px;padding-left:10px}
  .mobile-dock button{font-size:11px}
+ .chord-insert-toggle{right:12px;bottom:calc(82px + env(safe-area-inset-bottom))}
+ .chord-inserter{right:12px;bottom:calc(82px + env(safe-area-inset-bottom))}
 }
 </style>
 </head>
@@ -166,9 +179,14 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 <div class="hint">Os números de marcação antes dos acordes e as contagens como 1.2.3.4 são removidos da leitura. Números que fazem parte do nome do acorde, como C4, são preservados. O metrônomo e a rolagem funcionam separadamente nesta primeira versão.</div>
 </aside>
 <section class="viewer" id="viewer">
-<div class="song-title" id="viewTitle">Minha música</div><div class="song-meta" id="viewMeta">70 BPM · 4/4</div><div class="song" id="rendered">Cole sua música no painel ao lado e clique em “Atualizar leitor”.</div><div id="pdfPages" hidden></div>
+<div class="song-title" id="viewTitle">Minha música</div><div class="song-meta" id="viewMeta">70 BPM · 4/4</div><div class="song" id="rendered">Cole sua música no painel ao lado e clique em “Atualizar leitor”.</div><div id="pdfPages" hidden></div><button class="secondary chord-insert-toggle" id="chordInsertToggle" type="button">+ Inserir acorde</button>
 </section>
 </main>
+<div class="chord-inserter" id="chordInserter">
+ <div class="chord-inserter-head"><span>Novo acorde</span><span class="chord-drag-handle" id="chordDragHandle" aria-label="Arrastar caixa">⋮⋮ Arrastar</span><button class="chord-inserter-close" id="chordInsertClose" type="button" aria-label="Fechar caixa">×</button></div>
+ <div class="row"><input id="newChord" type="text" value="C" aria-label="Novo acorde" maxlength="16" autocomplete="off"><button id="placeChordBtn" type="button">Inserir</button></div>
+ <div class="chord-inserter-hint" id="chordInsertHint">Digite o acorde e toque em Inserir. Depois, toque no ponto exato da cifra.</div>
+</div>
 <script src="assets/pdf-offline.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -178,6 +196,7 @@ let libraryDbPromise=null,currentFileBlob=null,currentFileName='',currentFileTyp
 const STORAGE_KEY='cifraAleLeitor.v2';
 const LIBRARY_DB='cifraAleBiblioteca',LIBRARY_DB_VERSION=2,LIBRARY_STORE='songs',LIBRARY_SETTINGS='settings';
 let songLibraryCache=[];
+let chordPlacementActive=false,chordInsertDrag=null;
 const NOTE_PITCH={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
 const SHARP_NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
@@ -700,6 +719,7 @@ function render(){
  if(pdfDocument)$('pdfViewBtn').hidden=!pdfTextAvailable;
  lines.forEach((line,lineIndex)=>{
    const div=document.createElement('div');
+   div.dataset.lineIndex=String(lineIndex);
    if(!line.trim()){div.className='blank';div.innerHTML='&nbsp;';}
    else if(/^\[.*\]$/.test(line.trim())){div.className='section';div.textContent=line.replace(/[\[\]]/g,'');}
    else{
@@ -730,6 +750,77 @@ function render(){
  });
  $('status').textContent='Leitor atualizado. Marcações numéricas removidas.';persist();
 }
+function validChord(value){
+ return /^[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?(?:\/[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?)?$/.test(value);
+}
+function caretOffsetInLine(lineElement,clientX,clientY){
+ const rangePoint=document.caretRangeFromPoint?document.caretRangeFromPoint(clientX,clientY):document.caretPositionFromPoint?document.caretPositionFromPoint(clientX,clientY):null;
+ if(!rangePoint)return lineElement.textContent.length;
+ const container=rangePoint.startContainer||rangePoint.offsetNode;
+ const offset=rangePoint.startOffset??rangePoint.offset??0;
+ if(!container||!lineElement.contains(container))return clientX<lineElement.getBoundingClientRect().left+lineElement.clientWidth/2?0:lineElement.textContent.length;
+ const range=document.createRange();
+ range.selectNodeContents(lineElement);
+ try{range.setEnd(container,offset);return range.toString().length;}catch{return lineElement.textContent.length;}
+}
+function mappedTransposeLine(line,from,to){
+ if(!from||!to||!(from in NOTE_PITCH)||!(to in NOTE_PITCH)||NOTE_PITCH[from]===NOTE_PITCH[to]){
+   return {text:line,boundaries:Array.from({length:line.length+1},(_,index)=>index)};
+ }
+ const semitones=(NOTE_PITCH[to]-NOTE_PITCH[from]+12)%12,preferFlats=to.includes('b');
+ const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ let text='',boundaries=[0],last=0,match;
+ const appendPlain=(start,end)=>{
+   for(let index=start;index<end;index++){text+=line[index];boundaries.push(index+1);}
+ };
+ while((match=pattern.exec(line))!==null){
+   const before=line.slice(Math.max(0,match.index-1),match.index),after=line.slice(pattern.lastIndex,pattern.lastIndex+1);
+   if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))continue;
+   if(isBareNoteAtStartOfLyric(line,match.index,match[0]))continue;
+   appendPlain(last,match.index);
+   const converted=transposeChord(match[0],semitones,preferFlats);
+   text+=converted;
+   for(let index=1;index<=converted.length;index++){
+     boundaries.push(match.index+Math.round(index*match[0].length/converted.length));
+   }
+   last=pattern.lastIndex;
+ }
+ appendPlain(last,line.length);
+ return {text,boundaries};
+}
+function placeChordOnLine(lineElement,clientX,clientY){
+ if(!chordPlacementActive)return;
+ const value=$('newChord').value.trim();
+ if(!validChord(value)){
+   $('chordInsertHint').textContent='Acorde inválido. Exemplos: C, Am7, F#, Bb ou G/B.';
+   return;
+ }
+ if(lineElement.classList.contains('section')||lineElement.classList.contains('blank')){
+   $('chordInsertHint').textContent='Toque sobre uma linha da cifra, fora do título da seção.';
+   return;
+ }
+ const lineIndex=Number(lineElement.dataset.lineIndex),rawLines=$('source').value.split(/\r?\n/),preparedLines=rawLines.map(cleanLine);
+ const fromKey=detectOriginalKey(preparedLines),toKey=$('toKey').value;
+ const mapped=mappedTransposeLine(preparedLines[lineIndex],fromKey,toKey),displayLine=mapped.text;
+ const offset=Math.max(0,Math.min(displayLine.length,caretOffsetInLine(lineElement,clientX,clientY)));
+ const before=displayLine.slice(0,offset),after=displayLine.slice(offset);
+ const leftGap=before&&!/\s$/.test(before)?' ':'',rightGap=after&&!/^\s/.test(after)?' ':'';
+ let sourceChord=value;
+ if(fromKey&&toKey&&fromKey in NOTE_PITCH&&toKey in NOTE_PITCH){
+   sourceChord=transposeChord(value,NOTE_PITCH[fromKey]-NOTE_PITCH[toKey],fromKey.includes('b'));
+ }
+ const rawPrepared=preparedLines[lineIndex];
+ const sourceOffset=mapped.boundaries[offset]??rawPrepared.length;
+ const sourceBefore=rawPrepared.slice(0,sourceOffset),sourceAfter=rawPrepared.slice(sourceOffset);
+ rawLines[lineIndex]=sourceBefore+(sourceBefore&&!/\s$/.test(sourceBefore)?leftGap:'')+sourceChord+(sourceAfter&&!/^\s/.test(sourceAfter)?rightGap:'')+sourceAfter;
+ $('source').value=rawLines.join('\n');
+ chordPlacementActive=false;
+ $('rendered').classList.remove('chord-placement-active');
+ persist();
+ render();
+ $('chordInsertHint').textContent=`${value} inserido. Digite outro acorde ou feche a caixa.`;
+ $('status').textContent=`Novo acorde ${value} inserido na posição escolhida.`;
+}
 async function syncEditedSongToLibrary(){
  const selected=selectedLibrarySong();
  if(!selected)return true;
@@ -747,8 +838,7 @@ async function syncEditedSongToLibrary(){
 }
 async function commitChordEdit(chord){
  const value=chord.textContent.trim();
- const validChord=/^[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?(?:\/[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?)?$/;
- if(!validChord.test(value)){
+ if(!validChord(value)){
    chord.textContent=chord.dataset.original;
    $('status').textContent='Acorde inválido. Use, por exemplo, C, Am7, F#, Bb ou G/B.';
    return;
@@ -860,6 +950,44 @@ window.addEventListener('resize',()=>{if(pdfDocument)requestAnimationFrame(resiz
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&metroTimer)stopMetro();});
 document.addEventListener('keydown',e=>{if(e.target.isContentEditable||['TEXTAREA','INPUT','SELECT','BUTTON'].includes(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;if(e.code==='Space'){e.preventDefault();toggleScroll();}if(e.key.toLowerCase()==='m')metroTimer?stopMetro():startMetro();if(e.key==='Home')$('topBtn').click();});
 $('wordFile').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(file)await importMusicFile(file);});
+$('chordInsertToggle').onclick=()=>{
+ const open=!$('chordInserter').classList.contains('open');
+ $('chordInserter').classList.toggle('open',open);
+ if(!open){chordPlacementActive=false;$('rendered').classList.remove('chord-placement-active');}
+};
+$('chordInsertClose').onclick=()=>{
+ chordPlacementActive=false;$('rendered').classList.remove('chord-placement-active');$('chordInserter').classList.remove('open');
+};
+$('newChord').addEventListener('input',()=>{$('newChord').value=$('newChord').value.replace(/\s+/g,'');});
+$('placeChordBtn').onclick=()=>{
+ const value=$('newChord').value.trim();
+ if(!validChord(value)){$('chordInsertHint').textContent='Acorde inválido. Exemplos: C, Am7, F#, Bb ou G/B.';return;}
+ chordPlacementActive=true;$('rendered').classList.add('chord-placement-active');
+ $('chordInsertHint').textContent=`Toque agora no ponto da cifra onde deseja colocar ${value}.`;
+ if(matchMedia('(max-width: 850px)').matches)$('viewer').scrollIntoView({block:'start'});
+};
+$('chordDragHandle').addEventListener('pointerdown',event=>{
+ const box=$('chordInserter'),rect=box.getBoundingClientRect();
+ chordInsertDrag={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
+ box.style.right='auto';box.style.bottom='auto';box.style.left=`${rect.left}px`;box.style.top=`${rect.top}px`;box.classList.add('dragging');
+ event.currentTarget.setPointerCapture(event.pointerId);event.preventDefault();
+});
+$('chordDragHandle').addEventListener('pointermove',event=>{
+ if(!chordInsertDrag)return;
+ const box=$('chordInserter'),width=box.offsetWidth,height=box.offsetHeight;
+ const left=Math.max(8,Math.min(innerWidth-width-8,chordInsertDrag.left+event.clientX-chordInsertDrag.x));
+ const top=Math.max(8,Math.min(innerHeight-height-8,chordInsertDrag.top+event.clientY-chordInsertDrag.y));
+ box.style.left=`${left}px`;box.style.top=`${top}px`;event.preventDefault();
+});
+function finishChordDrag(){
+ chordInsertDrag=null;$('chordInserter').classList.remove('dragging');
+}
+$('chordDragHandle').addEventListener('pointerup',finishChordDrag);
+$('chordDragHandle').addEventListener('pointercancel',finishChordDrag);
+$('rendered').addEventListener('click',event=>{
+ const line=event.target.closest('[data-line-index]');
+ if(line)placeChordOnLine(line,event.clientX,event.clientY);
+});
 $('rendered').addEventListener('focusin',event=>{
  const chord=event.target.closest('.chord[contenteditable]');
  if(chord){chord.dataset.original=chord.textContent;requestAnimationFrame(()=>getSelection()?.selectAllChildren(chord));}
