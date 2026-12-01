@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101a2d">
+<meta name="description" content="Leitor de cifras com metrônomo, rolagem automática e leitura de arquivos Word.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cifra Alê">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/cifra-ale-app-icon.png">
+<link rel="apple-touch-icon" href="assets/cifra-ale-app-icon.png">
+<title>Cifra Alê — Leitor Musical</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2e;--panel2:#1c2b43;--gold:#f0b84b;--text:#f3f6fc;--muted:#a5b2c7;--line:#2c3d58;--green:#51d6a1;--focus:#84aaff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -20%,#1b3152 0,transparent 42%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;min-height:92px;padding:6px 22px;background:rgba(9,16,29,.94);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;min-width:0;margin-left:max(0px,calc((100vw - 1480px)/2))}.brand-logo{display:block;width:112px;height:80px;object-fit:cover;flex:none;background:#f8f7ef;border-radius:7px}.brand-copy{display:none}.top-actions{position:relative;z-index:1;margin-right:max(0px,calc((100vw - 1480px)/2))}
+main{max-width:1480px;margin:auto;padding:22px;display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:20px;align-items:start}
+.panel{background:linear-gradient(160deg,rgba(22,36,58,.98),rgba(15,25,42,.98));border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 16px 42px #03091655;max-height:calc(100vh - 120px);overflow:auto;overscroll-behavior:contain}
+h2{position:sticky;top:-18px;z-index:2;font-size:14px;margin:-8px 0 12px;padding:8px 0 10px;color:var(--gold);letter-spacing:1px;background:linear-gradient(160deg,rgba(22,36,58,.98),rgba(15,25,42,.98))}
+label{display:block;color:var(--muted);font-size:12px;font-weight:600;margin:13px 0 6px}
+input,textarea,button{font:inherit}input[type=text],input[type=number],textarea{width:100%;background:#0a1322;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;outline:none;transition:border-color .18s,box-shadow .18s}
+input:focus,textarea:focus{border-color:var(--focus);box-shadow:0 0 0 3px #84aaff24}
+textarea{min-height:250px;resize:vertical;line-height:1.55;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+button{border:0;border-radius:10px;padding:11px 13px;background:var(--gold);color:#17130b;font-weight:750;cursor:pointer;transition:filter .15s,transform .15s,background .15s}
+button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:active{transform:translateY(0)}button:focus-visible{outline:3px solid #84aaff99;outline-offset:2px}
+button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+button.active{background:var(--green);color:#07170f}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.key-select{width:100%;min-width:0;background:#0a1322;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 8px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.metric{background:linear-gradient(145deg,#0b1627,#101f34);border:1px solid var(--line);border-radius:12px;padding:11px;text-align:center}
+.metric strong{display:block;color:var(--gold);font-size:28px}.metric small{color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--gold)}
+.hint{font-size:11px;color:var(--muted);line-height:1.45;margin-top:10px}
+.viewer{min-height:75vh;height:calc(100vh - 120px);max-height:1000px;overflow:auto;background:linear-gradient(150deg,#0d1727,#0a111e);border:1px solid var(--line);border-radius:18px;padding:16px 42px 34px;scroll-behavior:auto;box-shadow:0 16px 42px #03091655;overscroll-behavior:contain}
+.song-title{font-size:24px;font-weight:800;margin-bottom:4px}.song-meta{color:var(--muted);margin-bottom:22px;font-size:13px}
+.song{white-space:pre;font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:19px;line-height:1.65;overflow-wrap:normal;font-variant-ligatures:none;tab-size:4;width:max-content;min-width:100%}
+.song .section{display:block;color:var(--gold);font-size:15px;font-weight:800;letter-spacing:.8px;margin:24px 0 8px}
+.song .chord{color:var(--gold);font-weight:800}
+.song .cue{color:#7fd3ad;font-style:italic}
+.song .lyric{color:#f4f6f8}
+.song .blank{height:12px}
+#pdfPages[hidden]{display:none}
+.pdf-page{position:relative;width:100%;margin:0 auto 16px;background:#fff;box-shadow:0 8px 24px #0006;overflow:hidden}
+.pdf-page canvas{display:block;width:100%;height:100%}
+.pdf-page.pdf-error::after{content:"Não foi possível renderizar esta página do PDF.";position:absolute;inset:0;display:grid;place-items:center;padding:20px;color:#6b7280;background:#fff;font:14px system-ui,sans-serif;text-align:center}
+.fullscreen main{display:block;max-width:1100px;padding:16px}
+.fullscreen #settings{display:none}
+.fullscreen .viewer{height:calc(100vh - 82px);max-height:none;font-size:26px;margin:0 auto;padding:42px 64px}
+.full-scroll-control{display:none}
+.fullscreen .full-scroll-control{display:inline-flex;position:fixed;right:24px;bottom:24px;z-index:10;box-shadow:0 8px 28px #0008}
+.top-actions{display:flex;gap:8px;align-items:center}
+.status{font-size:12px;color:var(--muted);margin-top:8px}
+@media(max-width:850px){header{padding-left:12px;padding-right:12px}.brand{margin-left:0}main{grid-template-columns:1fr;padding:12px;gap:12px}.viewer{height:58vh;min-height:360px;padding:16px 20px 24px}.panel{padding:15px}.top-actions .hide-mobile{display:none}}
+@media(max-width:480px){header{min-height:68px;padding:5px 12px}.brand{gap:8px}.brand-logo{width:78px;height:56px}.brand-copy{display:none}.song{font-size:15px;line-height:1.7}.song-title{font-size:21px}.controls button{padding:10px 8px;font-size:13px}.viewer{height:56vh;min-height:320px;padding:14px 14px 24px;overflow-x:auto;-webkit-overflow-scrolling:touch}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+:root{--bg:#0a111b;--panel:#111d2a;--panel2:#1b2b3c;--gold:#f3c36a;--text:#f4f7fa;--muted:#aab8c5;--line:#29394a;--green:#73e0b5;--focus:#8fb7ff}
+body{background:radial-gradient(ellipse at 12% -18%,#203a50 0,transparent 38%),radial-gradient(ellipse at 100% 10%,#1d2c3d 0,transparent 34%),var(--bg);background-attachment:fixed}
+header{min-height:78px;padding:8px max(18px,calc((100vw - 1440px)/2));padding-left:max(24px,calc((100% - 1440px)/2 + 24px));background:rgba(8,15,24,.88);border-color:#ffffff12}
+.brand{gap:13px;margin-left:0}
+.brand-logo{width:82px;height:58px;border-radius:12px;box-shadow:0 6px 22px #0004}
+.brand-copy{display:grid;gap:3px}
+.brand-copy strong{font-size:16px;letter-spacing:.2px}
+.brand-copy small{color:var(--muted);font-size:10px;font-weight:750;letter-spacing:1.6px}
+.top-actions{margin-right:0}
+main{max-width:1440px;padding:24px;grid-template-columns:minmax(290px,340px) minmax(0,1fr);gap:22px}
+.panel,.viewer{border-color:#ffffff12;box-shadow:0 22px 60px #02070d66}
+.panel{background:linear-gradient(150deg,#142333f5,#101a27f5);border-radius:20px;padding:20px}
+h2{top:-20px;margin:-8px 0 16px;padding:10px 0 13px;border-bottom:1px solid #ffffff0d;letter-spacing:1.4px;font-size:11px}
+label{margin-top:16px;color:#b9c6d2;font-size:11px;letter-spacing:.25px}
+input[type=text],input[type=number],textarea,.key-select{background:#0b1521;border-color:#ffffff19;border-radius:12px}
+input[type=text],input[type=number],.key-select{min-height:46px}
+button{border-radius:12px;min-height:44px;background:linear-gradient(135deg,#f6cf83,#e7ad4f);box-shadow:0 5px 16px #0002}
+button.secondary{background:#1b2a3a;border-color:#ffffff15;box-shadow:none}
+button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
+.metric{padding:15px;background:radial-gradient(ellipse at 50% 0,#20394a,#101c29 72%);border-color:#ffffff17;border-radius:16px}
+.metric strong{font-size:34px;letter-spacing:-1px}
+.viewer{height:calc(100vh - 126px);min-height:75vh;padding:28px 48px 44px;background:linear-gradient(155deg,#111e2c,#0c1520 72%);border-radius:20px}
+.song-title{font-size:clamp(25px,3vw,34px);letter-spacing:-.7px}
+.song-meta{margin:8px 0 27px;color:#a6b8c5}
+.song{font-size:20px;line-height:1.72}
+.song .section{margin:26px 0 10px;padding-top:12px;border-top:1px solid #ffffff12;color:var(--green);font-size:12px;letter-spacing:1.4px}
+.song .chord{color:var(--gold)}
+.status{padding:10px 12px;border:1px solid #ffffff12;border-radius:11px;background:#ffffff06;line-height:1.5}
+.mobile-dock{display:none}
+@media(max-width:850px){
+ header{min-height:68px;padding:7px 16px}
+ .brand{margin-left:-2px}
+ main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:14px 14px 18px}
+ .viewer{grid-row:1;height:58vh;min-height:340px;margin:0;padding:22px 24px 32px;scroll-margin-top:80px}
+ #settings{grid-row:2;max-height:none;overflow:visible}
+ .brand-logo{width:70px;height:50px}
+ .top-actions .hide-mobile{display:none}
+ .mobile-dock{position:fixed;inset:auto 0 0;z-index:12;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #ffffff16;background:linear-gradient(180deg,#111d2aee,#09121cf7);backdrop-filter:blur(16px)}
+ .mobile-dock button{min-width:0;min-height:46px;padding:9px 6px;font-size:12px}
+ .mobile-dock button.secondary{background:#1b2a3a}
+ .mobile-dock button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
+ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+ body.fullscreen{padding-bottom:0}
+ body.fullscreen .mobile-dock{display:none}
+}
+@media(max-width:480px){
+ header{padding:6px 12px}
+ .brand{gap:9px}
+ .brand-logo{width:58px;height:44px}
+ .brand-copy strong{font-size:14px}
+ .brand-copy small{font-size:9px;letter-spacing:1.2px}
+ main{padding:10px 10px 16px;gap:10px}
+ .viewer{height:56vh;min-height:320px;padding:17px 16px 27px;border-radius:16px}
+ .panel{padding:16px;border-radius:16px}
+ .song{font-size:15px;line-height:1.7}
+ .song-title{font-size:22px}
+ .song-meta{margin-bottom:20px;font-size:12px}
+ .controls{gap:7px}
+ .controls button{padding:9px 7px;font-size:12px}
+ .mobile-dock{gap:6px;padding-right:10px;padding-left:10px}
+ .mobile-dock button{font-size:11px}
+}
+</style>
+</head>
+<body>
+<header><div class="brand"><img class="brand-logo" src="assets/logo-cifra-ale-mark.png" alt="Cifra Alê"><div class="brand-copy"><strong>Cifra Alê</strong><small>LEITOR MUSICAL</small></div></div><div class="top-actions"><button class="secondary" id="fullBtn" type="button">Tela cheia</button></div></header>
+<button class="full-scroll-control" id="fullScrollBtn" type="button">▶ Rolar</button>
+<nav class="mobile-dock" aria-label="Controles rápidos"><button class="secondary" id="mobileMetroBtn" type="button">▶ Metrônomo</button><button class="secondary" id="mobileScrollBtn" type="button">▶ Rolar</button><button class="secondary" id="mobileSettingsBtn" type="button">Ajustes</button></nav>
+<main id="app">
+<aside class="panel" id="settings">
+<h2>CONTROLE DA MÚSICA</h2>
+<label>Nome da música</label><input id="songName" type="text" value="Minha música">
+<div class="row">
+<div><label>Andamento (BPM)</label><input id="bpm" type="number" min="30" max="260" value="70"></div>
+<div><label>Batidas por compasso</label><input id="beats" type="number" min="1" max="12" step="1" value="4" inputmode="numeric"></div>
+</div>
+<label for="toKey">Tom desejado</label>
+<select class="key-select" id="toKey" aria-label="Tom desejado"><option value="">Manter tom original</option><option>C</option><option>C#</option><option>Db</option><option>D</option><option>D#</option><option>Eb</option><option>E</option><option>F</option><option>F#</option><option>Gb</option><option>G</option><option>G#</option><option>Ab</option><option>A</option><option>A#</option><option>Bb</option><option>B</option></select>
+<div class="controls"><button class="secondary" id="lowerKeyBtn" type="button">− 1 semitom</button><button class="secondary" id="raiseKeyBtn" type="button">+ 1 semitom</button></div>
+<div class="hint" id="transposeHint" style="margin-top:5px">A música começa no tom original. Escolha outro tom ou use −/+ para ajustar durante a execução.</div>
+<div class="metric" style="margin-top:12px" aria-live="polite"><strong id="bpmRead">70</strong><small>BPM</small><div id="beatRead" style="font-size:18px;margin-top:8px;color:#fff">● ○ ○ ○</div></div>
+<div class="controls">
+<button id="metroBtn">▶ Iniciar metrônomo</button><button class="secondary" id="tapBtn">Tap tempo</button>
+</div>
+<label>Volume do metrônomo</label><input id="volume" type="range" min="0" max="100" value="45">
+<label>Velocidade da rolagem</label><div class="row"><input id="speed" type="range" min="1" max="100" value="22"><span id="speedVal" style="flex:0 0 45px;text-align:right">22%</span></div>
+<div class="controls"><button id="scrollBtn">▶ Rolar</button><button class="secondary" id="topBtn">Voltar ao início</button></div>
+<div class="controls"><button class="secondary" id="slowerBtn">− Mais lento</button><button class="secondary" id="fasterBtn">+ Mais rápido</button></div>
+<label for="librarySelect">Biblioteca de músicas</label>
+<input id="librarySelect" type="text" list="libraryOptions" aria-label="Digitar ou escolher música salva" placeholder="Digite para buscar uma música" autocomplete="off"><datalist id="libraryOptions"></datalist>
+<div class="controls"><button class="secondary" id="saveLibraryBtn" type="button">Salvar música atual</button><button class="secondary" id="deleteLibraryBtn" type="button">Excluir da biblioteca</button></div>
+<button class="secondary" id="linkFolderBtn" type="button" style="width:100%;margin-top:8px">Vincular pasta Cifras e sincronizar</button>
+<input id="folderPicker" type="file" webkitdirectory directory multiple hidden>
+<div class="hint" id="libraryHint">Biblioteca local deste dispositivo. Arquivos importados são acumulados; a pasta vinculada é sincronizada quando o leitor está aberto.</div>
+<label>Carregar cifra do Word ou PDF</label>
+<input id="wordFile" type="file" accept=".docx,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" style="width:100%;color:var(--muted);font-size:12px">
+<div class="hint" style="margin-top:5px">PDFs abrem como página original para preservar a diagramação, inclusive quando são digitalizados. A visualização de texto extraído aparece quando o PDF contém texto selecionável.</div>
+<button class="secondary" id="pdfViewBtn" type="button" hidden style="width:100%;margin-top:10px">Ver texto extraído (cores do leitor)</button>
+<label>Texto da música (também pode colar aqui)</label>
+<textarea id="source" spellcheck="false" placeholder="Carregue um arquivo Word ou cole o conteúdo da música aqui."></textarea>
+<div class="controls"><button id="loadBtn">Atualizar leitor</button><button class="secondary" id="sampleBtn">Carregar exemplo</button></div>
+<div class="status" id="status">Pronto. Cole a música e clique em Atualizar leitor.</div>
+<div class="hint">Os números de marcação antes dos acordes e as contagens como 1.2.3.4 são removidos da leitura. Números que fazem parte do nome do acorde, como C4, são preservados. O metrônomo e a rolagem funcionam separadamente nesta primeira versão.</div>
+</aside>
+<section class="viewer" id="viewer">
+<div class="song-title" id="viewTitle">Minha música</div><div class="song-meta" id="viewMeta">70 BPM · 4/4</div><div class="song" id="rendered">Cole sua música no painel ao lado e clique em “Atualizar leitor”.</div><div id="pdfPages" hidden></div>
+</section>
+</main>
+<script src="assets/pdf-offline.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let audioCtx=null,metroTimer=null,metroGeneration=0,beat=0,scrolling=false,scrollFrame=null,lastTap=0,taps=[];
+let pdfDocument=null,pdfPageObserver=null,pdfPageStates=[],sourceFromPdf=false,pdfTextAvailable=false;
+let libraryDbPromise=null,currentFileBlob=null,currentFileName='',currentFileType='',folderSyncTimer=null,folderSyncRunning=false;
+const STORAGE_KEY='cifraAleLeitor.v2';
+const LIBRARY_DB='cifraAleBiblioteca',LIBRARY_DB_VERSION=2,LIBRARY_STORE='songs',LIBRARY_SETTINGS='settings';
+let songLibraryCache=[];
+const NOTE_PITCH={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
+const SHARP_NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const FLAT_NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const sample=`Se Eu Não Te Ouvir — Sarah Farias
+70 BPM
+
+Solo chimbal violão teclado
+
+[Intro]
+1 C 1 F/C 1 C 1 G/C 3 F/C
+
+[Primeira Parte]
+2 C — Piano apenas e violão
+Tua voz, Senhor
+Faz tremer o deserto
+2 G/B
+Tua voz, Senhor
+Ecoa sobre as águas
+1 Dm7
+As águas agitadas
+1 F
+Da alma inquieta
+1 C 1 G/C 3 F/C
+Que não consegue descansar
+
+[Segunda Parte]
+Baixo aqui frase
+2 C
+Tua voz, Senhor
+Fez surgir o universo
+2 G/B
+Tua voz, Senhor
+É cheia de majestade
+2 Dm7
+Ela aponta a direção
+1 F/A 3 G/B
+Dissipa toda confusão
+1 C4 3 C
+E traz luz na escuridão
+
+[Pré-Refrão]
+Bateria discreta
+G/B Am — baixo 1 por nota
+Eu preciso calar
+Em
+Todas as vozes, menos a Tua
+Am
+Silenciar todas as vozes
+Em
+Menos a Tua
+1 F 1 G4 1 G — contagem 1.2.3.4
+A Tua, a Tua
+
+[Refrão]
+Parado — 1 F 1 G/F — sem baixo
+Se eu não Te ouvir, eu morro
+1 Em7 1 Am7
+Se eu não Te ouvir, eu pereço
+1 Dm
+Tua voz é livramento
+1 G/B
+No meio do tormento
+1 C4 3 C — contagem 1.2.3.4
+Tua voz é tudo`;
+$('source').value=sample;
+function cleanLine(line){
+  // Remove contagens rítmicas pontuadas e números antes de acordes, com ou sem espaço.
+  if(/\b\d+(?:\.\d+){1,}\b/.test(line))line=line.replace(/\b\d+(?:\.\d+){1,}\b/g,' ');
+  const chord='[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\\d*)?(?:/[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\\d*)?)?';
+  line=line.replace(new RegExp('(^|\\s)\\d+\\s*(?='+chord+'(?=$|[\\s),;:—–-]))','g'),'$1');
+  return line;
+}
+function transposeChord(chord,semitones,preferFlats){
+ const match=chord.match(/^([A-G](?:#|b)?)(?:(maj|min|m|sus|dim|aug|add)?(\d*))?(?:\/([A-G](?:#|b)?)(?:(maj|min|m|sus|dim|aug|add)?(\d*))?)?$/);
+ if(!match||!(match[1] in NOTE_PITCH))return chord;
+ const notes=preferFlats?FLAT_NOTES:SHARP_NOTES,move=root=>notes[(NOTE_PITCH[root]+semitones+120)%12];
+ return move(match[1])+(match[2]||'')+(match[3]||'')+(match[4]?'/'+move(match[4])+(match[5]||'')+(match[6]||''):'');
+}
+function isBareNoteAtStartOfLyric(line,index,chord){
+ if(chord.length!==1||index!==line.search(/\S/))return false;
+ const tail=line.slice(index+chord.length);
+ const followingChord=/^\s*[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?(?=$|[\s),;:—–-])/;
+ if(followingChord.test(tail))return false;
+ if(/^\s*(?:[—–-])/.test(tail)||/^(?:\t| {2,})/.test(tail))return false;
+ return /^\s+[A-Za-zÀ-ÿ]/.test(tail);
+}
+function detectOriginalKey(lines){
+ const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ for(const line of lines){
+  const trimmed=line.trim();if(!trimmed||/^\[.*\]$/.test(trimmed))continue;
+  const chords=[];let match;
+  while((match=pattern.exec(line))!==null){
+   const before=line.slice(Math.max(0,match.index-1),match.index),after=line.slice(pattern.lastIndex,pattern.lastIndex+1);
+   if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))continue;
+   if(isBareNoteAtStartOfLyric(line,match.index,match[0]))continue;
+   chords.push(match[0]);
+  }
+  pattern.lastIndex=0;
+  if(chords.length>=2)return chords[0].match(/^([A-G](?:#|b)?)/)?.[1]||'';
+  if(chords.length===1){
+   const chord=chords[0];
+   if(chord.length>1||trimmed===chord||new RegExp('^'+chord+'\\s*[—–-]').test(trimmed))return chord.match(/^([A-G](?:#|b)?)/)?.[1]||'';
+  }
+ }
+ return '';
+}
+function transposeLine(line,from,to){
+ if(!from||!to||!(from in NOTE_PITCH)||!(to in NOTE_PITCH)||NOTE_PITCH[from]===NOTE_PITCH[to])return line;
+ const semitones=(NOTE_PITCH[to]-NOTE_PITCH[from]+12)%12,preferFlats=to.includes('b');
+ const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ return line.replace(pattern,(chord,index,whole)=>{
+   const before=whole.slice(Math.max(0,index-1),index),after=whole.slice(index+chord.length,index+chord.length+1);
+   if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))return chord;
+   // Protege letras isoladas no início da frase sem deixar acordes iniciais fora da transposição.
+   if(isBareNoteAtStartOfLyric(whole,index,chord))return chord;
+   return transposeChord(chord,semitones,preferFlats);
+ });
+}
+function stepKey(direction){
+ const lines=$('source').value.split(/\r?\n/).map(cleanLine),original=detectOriginalKey(lines);
+ if(!original){$('transposeHint').textContent='Não identifiquei acordes suficientes para mudar o tom. Confira se a cifra está carregada como texto.';return;}
+ const selected=$('toKey').value,current=selected&&selected in NOTE_PITCH?NOTE_PITCH[selected]:NOTE_PITCH[original];
+ const pitch=(current+direction+12)%12,preferFlats=selected?selected.includes('b'):direction<0;
+ $('toKey').value=(preferFlats?FLAT_NOTES:SHARP_NOTES)[pitch];
+ $('toKey').onchange();
+}
+function boundedNumber(id,min,max,fallback){const input=$(id),n=Number(input.value),value=Number.isFinite(n)?Math.round(n):fallback;input.value=String(Math.max(min,Math.min(max,value)));return Number(input.value);}
+function persist(){try{const saved={songName:$('songName').value,bpm:$('bpm').value,beats:$('beats').value,volume:$('volume').value,speed:$('speed').value};if(!sourceFromPdf)saved.source=$('source').value;localStorage.setItem(STORAGE_KEY,JSON.stringify(saved));}catch{}}
+function restore(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(saved){for(const id of ['songName','bpm','beats','volume','speed','source'])if(typeof saved[id]==='string')$(id).value=saved[id];return true;}}catch{}return false;}
+
+function openLibraryDb(){
+ if(!('indexedDB' in window))return Promise.reject(new Error('Este navegador não oferece armazenamento local de músicas.'));
+ if(libraryDbPromise)return libraryDbPromise;
+ libraryDbPromise=new Promise((resolve,reject)=>{
+  const request=indexedDB.open(LIBRARY_DB,LIBRARY_DB_VERSION);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(LIBRARY_STORE))db.createObjectStore(LIBRARY_STORE,{keyPath:'nameKey'});if(!db.objectStoreNames.contains(LIBRARY_SETTINGS))db.createObjectStore(LIBRARY_SETTINGS,{keyPath:'key'});};
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error('Não foi possível abrir a biblioteca.'));
+ });
+ libraryDbPromise.catch(()=>{libraryDbPromise=null;});
+ return libraryDbPromise;
+}
+async function libraryRequest(mode,method,value){
+ const db=await openLibraryDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(LIBRARY_STORE,mode),store=tx.objectStore(LIBRARY_STORE);
+  let result;
+  tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error||new Error('Falha ao acessar a biblioteca.'));tx.onabort=()=>reject(tx.error||new Error('A operação na biblioteca foi cancelada.'));
+  let request;
+  if(method==='get')request=store.get(value);else if(method==='getAll')request=store.getAll();else if(method==='put')request=store.put(value);else if(method==='delete')request=store.delete(value);
+  if(request){request.onsuccess=()=>{result=request.result;};request.onerror=()=>reject(request.error||new Error('Falha ao acessar os dados da música.'));}
+ });
+}
+async function librarySetting(method,value){
+ const db=await openLibraryDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(LIBRARY_SETTINGS,method==='get'?'readonly':'readwrite'),store=tx.objectStore(LIBRARY_SETTINGS);let result;
+  tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error||new Error('Falha nas configurações da biblioteca.'));tx.onabort=()=>reject(tx.error||new Error('Configuração cancelada.'));
+  const req=method==='get'?store.get(value):store.put(value);req.onsuccess=()=>{result=req.result;};req.onerror=()=>reject(req.error||new Error('Falha nas configurações da biblioteca.'));
+ });
+}
+function normalizeSongName(name){return String(name||'').replace(/\.(docx|pdf)$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');}
+async function refreshSongLibrary(selectName=''){
+ try{
+  const currentValue=$('librarySelect').value,currentSong=songLibraryCache.find(song=>song.name===currentValue);
+  songLibraryCache=await libraryRequest('readonly','getAll');songLibraryCache.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  renderSongLibraryOptions(selectName||currentSong?.nameKey||'');
+ }catch(error){$('libraryHint').textContent='Não foi possível acessar a biblioteca local: '+error.message;}
+}
+function renderSongLibraryOptions(selectedKey=''){
+ const input=$('librarySelect'),options=$('libraryOptions'),selected=songLibraryCache.find(song=>song.nameKey===selectedKey);
+ if(selected)input.value=selected.name;
+ const query=normalizeSongName(input.value),visible=songLibraryCache.filter(song=>!query||normalizeSongName(`${song.name} ${song.originalName||''} ${song.fileName||''}`).includes(query));
+ options.replaceChildren(...visible.map(song=>new Option(song.name,song.name)));
+ $('libraryHint').textContent=songLibraryCache.length?`${songLibraryCache.length} música(s) na biblioteca.${query?` ${visible.length} resultado(s) enquanto você digita.`:''}`:'Biblioteca vazia. Importe um Word/PDF ou salve uma cifra para ela aparecer aqui.';
+}
+function selectedLibrarySong(){return songLibraryCache.find(song=>song.name===$('librarySelect').value)||null;}
+async function storeSong({name,sourceText,blob=null,fileName='',fileType='',replace=false,originalName=name,sourcePath='',signature=''}){
+ const nameKey=normalizeSongName(name);
+ if(!nameKey)throw new Error('Digite um nome para a música antes de salvar.');
+ const existing=await libraryRequest('readonly','get',nameKey);
+ if(existing&&!replace)return {duplicate:existing};
+ const entry={nameKey,name:String(name).trim(),originalName:String(originalName||name).trim(),sourceText:String(sourceText||''),fileBlob:blob,fileName,fileType,sourcePath,signature,bpm:$('bpm').value,beats:$('beats').value,updatedAt:Date.now()};
+ await libraryRequest('readwrite','put',entry);await refreshSongLibrary(nameKey);return {saved:entry};
+}
+async function importMusicFile(file){
+ const isPdf=/\.pdf$/i.test(file.name),name=file.name.replace(/\.(docx|pdf)$/i,'').trim()||'Minha música',nameKey=normalizeSongName(name);
+ let replace=false,skipSave=false;
+ try{
+  const allSongs=await libraryRequest('readonly','getAll'),matches=allSongs.filter(song=>normalizeSongName(song.originalName||song.name)===nameKey),existing=matches.find(song=>song.nameKey===nameKey)||matches[0];
+  if(existing){replace=window.confirm(`Já existe ${matches.length>1?`${matches.length} versão(ões) de `:''}“${name}” na biblioteca.\n\nOK: substituir a versão principal.\nCancelar: carregar esta música sem alterar as já salvas.`);skipSave=!replace;}
+ }catch(error){$('libraryHint').textContent='Aviso: não consegui consultar duplicatas ('+error.message+').';skipSave=true;}
+ $('status').textContent=isPdf?'Lendo o PDF e reconstruindo o alinhamento...':'Lendo o documento Word...';
+ try{
+  await disposePdfViewer();let text='',scannedPdf=false;
+  if(isPdf){try{text=await extractPdfText(file);}catch(error){if(/não contém texto selecionável/i.test(error.message))scannedPdf=true;else throw error;}}
+  else text=await extractDocxText(file);
+  sourceFromPdf=isPdf;currentFileBlob=file.slice(0,file.size,file.type);currentFileName=file.name;currentFileType=isPdf?'pdf':'docx';
+  $('toKey').value='';$('source').value=text;$('songName').value=name;render();
+  if(isPdf){await showPdfOriginal(file,!scannedPdf);if(!scannedPdf)showPdfTextView();}
+  $('status').textContent=isPdf?(scannedPdf?'PDF digitalizado aberto no original; OCR é necessário para leitura escura.':'PDF convertido para a leitura escura. Use “Ver PDF original” para conferir a página de origem.'):'Word carregado! Confira a disposição e o alinhamento da cifra no leitor.';
+  if(!skipSave){try{await storeSong({name,sourceText:text,blob:currentFileBlob,fileName:file.name,fileType:currentFileType,replace});$('status').textContent+=` Música salva na biblioteca${replace?' (versão substituída)':''}.`;}catch(error){$('libraryHint').textContent='A música foi aberta, mas não pôde ser salva: '+error.message;}}
+  else $('libraryHint').textContent='A cópia existente foi mantida; a nova versão foi aberta sem substituir a biblioteca.';
+  persist();
+ }catch(error){$('status').textContent='Erro ao abrir arquivo: '+error.message;}
+}
+async function loadLibrarySong(song){
+ try{
+  await disposePdfViewer();$('toKey').value='';$('songName').value=song.name;$('bpm').value=song.bpm||'70';$('beats').value=song.beats||'4';$('source').value=song.sourceText||'';
+  currentFileBlob=song.fileBlob||null;currentFileName=song.fileName||'';currentFileType=song.fileType||'';sourceFromPdf=song.fileType==='pdf';render();
+  $('bpmRead').textContent=$('bpm').value;beat=0;updateBeat();if(metroTimer)startMetro();stopScroll();$('viewer').scrollTop=0;
+  if(sourceFromPdf&&song.fileBlob){const file=new File([song.fileBlob],song.fileName||`${song.name}.pdf`,{type:'application/pdf'});await showPdfOriginal(file,Boolean(song.sourceText&&song.sourceText.trim()));if(song.sourceText&&song.sourceText.trim())showPdfTextView();}
+  $('status').textContent=`“${song.name}” aberta da biblioteca.`;persist();return true;
+ }catch(error){$('status').textContent='Não foi possível abrir a música salva: '+error.message;return false;}
+}
+async function saveCurrentSong(){
+ const name=$('songName').value.trim()||'Minha música',nameKey=normalizeSongName(name);
+ try{
+  const existing=await libraryRequest('readonly','get',nameKey);
+  const replace=existing?window.confirm(`Já existe “${existing.name}” na biblioteca. Deseja substituir pelo conteúdo atual?`):false;
+  if(existing&&!replace){$('libraryHint').textContent='A música existente foi mantida. A versão atual continua aberta.';return;}
+  await storeSong({name,sourceText:$('source').value,blob:currentFileBlob,fileName:currentFileName,fileType:currentFileType,replace});
+  $('status').textContent=`“${name}” salva na biblioteca deste dispositivo.`;
+ }catch(error){$('status').textContent='Não foi possível salvar: '+error.message;}
+}
+function fileSignature(file,relativePath){return `${relativePath}|${file.size}|${file.lastModified}`;}
+async function walkCifraFolder(directory,prefix=''){
+ const files=[];
+ for await(const [name,handle] of directory.entries()){
+  const relativePath=prefix?`${prefix}/${name}`:name;
+  if(handle.kind==='directory')files.push(...await walkCifraFolder(handle,relativePath));
+  else if(/\.(pdf|docx)$/i.test(name))files.push({file:await handle.getFile(),relativePath});
+ }
+ return files;
+}
+async function importFolderFiles(entries,folderName='Cifras'){
+ if(folderSyncRunning)return;
+ const supported=entries.filter(item=>/\.(pdf|docx)$/i.test(item.file.name));
+ if(!supported.length){$('libraryHint').textContent='Não encontrei arquivos PDF ou DOCX nessa pasta.';return;}
+ folderSyncRunning=true;
+ try{
+  supported.sort((a,b)=>a.relativePath.localeCompare(b.relativePath,'pt-BR'));
+  const groups=new Map();
+  for(const item of supported){const base=item.file.name.replace(/\.(pdf|docx)$/i,'').trim()||'Música sem título',key=normalizeSongName(base);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({...item,base,key});}
+  const duplicateGroups=[...groups.values()].filter(group=>group.length>1).length;
+  const existingSongs=await libraryRequest('readonly','getAll'),existingByKey=new Map(existingSongs.map(song=>[song.nameKey,song]));
+  let imported=0,updated=0,unchanged=0,failed=0,index=0;
+  const total=supported.length;
+  for(const group of groups.values())for(const item of group){
+   index++;
+   const file=item.file,isPdf=/\.pdf$/i.test(file.name),sourcePath=item.sourcePath||item.relativePath,signature=fileSignature(file,item.relativePath);
+   const parent=item.relativePath.includes('/')?item.relativePath.slice(0,item.relativePath.lastIndexOf('/')):folderName;
+   let displayName=group.length>1?`${item.base} — ${parent}`:item.base;
+   let nameKey=normalizeSongName(displayName),existing=existingByKey.get(nameKey);
+   if(existing&&existing.sourcePath===sourcePath&&existing.signature===signature){unchanged++;if(index%8===0){$('libraryHint').textContent=`Sincronizando ${index}/${total}: ${displayName}`;await new Promise(requestAnimationFrame);}continue;}
+   if(existing&&existing.sourcePath!==sourcePath){displayName=`${displayName} — ${isPdf?'PDF':'Word'}`;nameKey=normalizeSongName(displayName);existing=existingByKey.get(nameKey);}
+   let suffix=2,baseDisplayName=displayName;
+   while(existing&&existing.sourcePath!==sourcePath){displayName=`${baseDisplayName} (${suffix++})`;nameKey=normalizeSongName(displayName);existing=existingByKey.get(nameKey);}
+   $('libraryHint').textContent=`Lendo ${index}/${total}: ${displayName}`;
+   if(index%4===0)await new Promise(requestAnimationFrame);
+   let text='';
+   try{
+    if(isPdf){try{text=await extractPdfText(file);}catch(error){if(!/não contém texto selecionável/i.test(error.message))throw error;}}
+    else text=await extractDocxText(file);
+    const record={nameKey,name:displayName,originalName:item.base,sourceText:text,fileBlob:isPdf?file.slice(0,file.size,'application/pdf'):null,fileName:file.name,fileType:isPdf?'pdf':'docx',sourcePath,signature,bpm:'70',beats:'4',updatedAt:Date.now()};
+    await libraryRequest('readwrite','put',record);existingByKey.set(nameKey,record);if(existing)updated++;else imported++;
+   }catch(error){failed++;}
+  }
+  await refreshSongLibrary();
+  const duplicateText=duplicateGroups?` Encontrei ${duplicateGroups} grupos com nomes repetidos; mantive as versões com o caminho da subpasta no nome.`:'';
+  $('libraryHint').textContent=`Pasta ${folderName}: ${imported} nova(s), ${updated} atualizada(s), ${unchanged} sem alteração, ${failed} falha(s).${duplicateText}`;
+  $('status').textContent=`Sincronização concluída: ${imported+updated+unchanged} de ${total} cifra(s) processadas.`;
+ }catch(error){$('libraryHint').textContent='A sincronização da pasta falhou: '+error.message;}
+ finally{folderSyncRunning=false;}
+}
+async function syncDirectoryHandle(handle){
+ if(folderSyncRunning)return;
+ const entries=await walkCifraFolder(handle);
+ await importFolderFiles(entries,handle.name||'Cifras');
+}
+function startFolderMonitor(handle){
+ if(folderSyncTimer)clearInterval(folderSyncTimer);
+ folderSyncTimer=setInterval(()=>{if(!document.hidden)syncDirectoryHandle(handle).catch(error=>$('libraryHint').textContent='Falha na sincronização automática: '+error.message);},45000);
+}
+async function connectCifraFolder(){
+ if(typeof window.showDirectoryPicker!=='function'){$('folderPicker').click();return;}
+ try{
+  const handle=await window.showDirectoryPicker({id:'cifra-ale-library',mode:'read'});
+  const permission=await handle.requestPermission({mode:'read'});
+  if(permission!=='granted'){$('libraryHint').textContent='Permissão de leitura da pasta não concedida.';return;}
+  await librarySetting('put',{key:'linkedCifraFolder',handle});
+  await syncDirectoryHandle(handle);startFolderMonitor(handle);
+ }catch(error){if(error.name!=='AbortError')$('libraryHint').textContent='Não consegui vincular a pasta: '+error.message;}
+}
+async function resumeFolderMonitor(){
+ try{
+  const saved=await librarySetting('get','linkedCifraFolder');if(!saved?.handle)return;
+  const permission=await saved.handle.queryPermission({mode:'read'});
+  if(permission==='granted'){await syncDirectoryHandle(saved.handle);startFolderMonitor(saved.handle);}
+  else $('libraryHint').textContent='A pasta Cifras está cadastrada. Clique em “Vincular pasta e sincronizar” para autorizar a próxima sincronização.';
+ }catch(error){$('libraryHint').textContent='Não consegui retomar a pasta vinculada: '+error.message;}
+}
+
+async function preloadBundledLibrary(){
+ try{
+  const response=await fetch('assets/cifras-library.json',{cache:'no-store'});
+  if(!response.ok)return;
+  const manifest=await response.json(),existing=await libraryRequest('readonly','getAll');
+  const existingByPath=new Map(existing.filter(song=>song.sourcePath?.startsWith('apk-bundle/')).map(song=>[song.sourcePath,song.signature]));
+  const pending=manifest.files.filter(item=>existingByPath.get(`apk-bundle/${item.path}`)!==`${item.path}|${item.size}|${item.lastModified}`);
+  if(!pending.length){$('libraryHint').textContent=`Biblioteca do APK pronta: ${manifest.files.length} cifras pré-carregadas.`;return;}
+  $('libraryHint').textContent=`Preparando biblioteca do APK: ${pending.length} arquivo(s) para importar.`;
+  const entries=[];
+  for(let index=0;index<pending.length;index++){
+   const item=pending[index],url='assets/cifras/'+item.path.split('/').map(encodeURIComponent).join('/');
+   const fileResponse=await fetch(url);
+   if(!fileResponse.ok)throw new Error(`Não consegui abrir ${item.path}.`);
+   const blob=await fileResponse.blob(),file=new File([blob],item.name,{type:item.type==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',lastModified:item.lastModified});
+   entries.push({file,relativePath:item.path,sourcePath:`apk-bundle/${item.path}`});
+   if(index%4===3){$('libraryHint').textContent=`Carregando biblioteca do APK: ${index+1}/${pending.length}`;await new Promise(requestAnimationFrame);}
+  }
+  await importFolderFiles(entries,'Cifras do APK');
+ }catch(error){$('libraryHint').textContent='Não consegui preparar a biblioteca pré-carregada: '+error.message;}
+}
+
+// Leitor DOCX sem bibliotecas externas: abre o ZIP e extrai word/document.xml.
+async function extractDocxText(file){
+ if(!('DecompressionStream' in window)) throw new Error('Seu navegador não oferece suporte à leitura local de DOCX. Use uma versão atual do Chrome ou Edge.');
+ const buf=await file.arrayBuffer(), view=new DataView(buf);
+ // Localiza o diretório central ZIP
+ let eocd=-1;
+ for(let i=view.byteLength-22;i>=Math.max(0,view.byteLength-65558);i--){
+   if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}
+ }
+ if(eocd<0) throw new Error('Não consegui reconhecer este arquivo como .docx válido.');
+ const entries=view.getUint16(eocd+10,true), cdOffset=view.getUint32(eocd+16,true);
+ let pos=cdOffset, xmlBytes=null;
+ for(let n=0;n<entries;n++){
+   if(view.getUint32(pos,true)!==0x02014b50) break;
+   const method=view.getUint16(pos+10,true), compSize=view.getUint32(pos+20,true);
+   const nameLen=view.getUint16(pos+28,true), extraLen=view.getUint16(pos+30,true), commentLen=view.getUint16(pos+32,true);
+   const localOffset=view.getUint32(pos+42,true);
+   const name=new TextDecoder().decode(new Uint8Array(buf,pos+46,nameLen));
+   if(name==='word/document.xml'){
+     const lv=new DataView(buf), localName=lv.getUint16(localOffset+26,true), localExtra=lv.getUint16(localOffset+28,true);
+     const dataStart=localOffset+30+localName+localExtra;
+     const compressed=new Uint8Array(buf,dataStart,compSize);
+     if(method===0) xmlBytes=compressed;
+     else if(method===8){
+       const ds=new DecompressionStream('deflate-raw');
+       const stream=new Blob([compressed]).stream().pipeThrough(ds);
+       xmlBytes=new Uint8Array(await new Response(stream).arrayBuffer());
+     } else throw new Error('Tipo de compactação DOCX não suportado.');
+     break;
+   }
+   pos+=46+nameLen+extraLen+commentLen;
+ }
+ if(!xmlBytes) throw new Error('O documento não contém word/document.xml.');
+ const xml=new DOMParser().parseFromString(new TextDecoder('utf-8').decode(xmlBytes),'application/xml');
+ if(xml.querySelector('parsererror')) throw new Error('Não foi possível interpretar o conteúdo do Word.');
+ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const paragraphs=[...xml.getElementsByTagNameNS(W,'p')];
+ return paragraphs.map(p=>{
+   let out='';
+   const appendRun=run=>{
+     for(const child of run.childNodes){
+       if(child.localName==='t')out+=child.textContent;
+       else if(child.localName==='tab')out+='\t';
+       else if(child.localName==='br'||child.localName==='cr')out+='\n';
+     }
+   };
+   for(const node of p.childNodes){
+     if(node.nodeType!==1)continue;
+     if(node.localName==='r')appendRun(node);
+     else if(node.localName==='hyperlink')for(const run of node.getElementsByTagNameNS(W,'r'))appendRun(run);
+   }
+   // O trim no Word define a posição visual do conteúdo; preserve esses espaços.
+   return out;
+ }).join('\n');
+}
+
+// Extrai texto do PDF usando a posição dos trechos para reconstruir espaços/alinhamento.
+async function extractPdfText(file){
+ if(typeof window.loadBateriaPdf!=='function')throw new Error('O leitor de PDF não foi carregado. Confira se a pasta assets está junto deste HTML.');
+ const pdfjs=await window.loadBateriaPdf();
+ const pdf=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+ const pages=[];
+ try{
+  for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+   const page=await pdf.getPage(pageNumber);
+   const content=await page.getTextContent({disableNormalization:true});
+   const items=content.items.filter(item=>typeof item.str==='string'&&item.str.length&&item.transform&&item.str.trim());
+   if(!items.length){pages.push('');continue;}
+   const median=values=>{values=values.filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);return values.length?values[Math.floor(values.length/2)]:1;};
+   const charUnit=median(items.filter(item=>item.width>0&&!/^\s+$/.test(item.str)).map(item=>item.width/item.str.length));
+   const fontSize=median(items.map(item=>Math.hypot(item.transform[2],item.transform[3])||Math.abs(item.transform[3])));
+   const tolerance=Math.max(1.2,fontSize*.28);
+   const sorted=[...items].sort((a,b)=>b.transform[5]-a.transform[5]||a.transform[4]-b.transform[4]);
+   const lines=[];
+   for(const item of sorted){
+    const y=item.transform[5];let line=lines.find(entry=>Math.abs(entry.y-y)<=tolerance);
+    if(!line){line={y,items:[]};lines.push(line);}line.items.push(item);
+   }
+   const pageLeft=Math.min(...items.map(item=>item.transform[4]));
+   const reconstructed=lines.map(line=>{
+    line.items.sort((a,b)=>a.transform[4]-b.transform[4]);
+    let out='',cursor=0;
+    for(const item of line.items){
+     const column=Math.max(0,Math.round((item.transform[4]-pageLeft)/charUnit));
+     if(column>cursor)out+=' '.repeat(column-cursor);
+     out+=item.str;
+     cursor=Math.max(cursor,column+item.str.length);
+    }
+    return out.trimEnd();
+   });
+   pages.push(reconstructed.join('\n'));
+  }
+ }finally{await pdf.destroy();}
+ const text=pages.join('\n\n').replace(/\n{3,}/g,'\n\n');
+ if(!text.trim())throw new Error('Este PDF não contém texto selecionável. Se for uma digitalização, será necessário aplicar OCR antes.');
+ return text;
+}
+
+async function disposePdfViewer(){
+ if(pdfPageObserver){pdfPageObserver.disconnect();pdfPageObserver=null;}
+ pdfPageStates=[];
+ if(pdfDocument){const old=pdfDocument;pdfDocument=null;try{await old.destroy();}catch{}}
+ pdfTextAvailable=false;
+ $('pdfPages').replaceChildren();$('pdfPages').hidden=true;$('rendered').hidden=false;$('pdfViewBtn').hidden=true;
+}
+function renderPdfPage(state){
+ if(state.rendered||state.rendering||!pdfDocument)return;
+ const cssWidth=state.wrapper.clientWidth;if(cssWidth<1)return;
+ const viewport=state.page.getViewport({scale:Math.min(2,cssWidth*1.5/state.baseViewport.width)});
+ const canvas=state.canvas,context=canvas.getContext('2d');
+ canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+ canvas.style.width='100%';canvas.style.height='100%';
+ state.wrapper.style.aspectRatio=`${viewport.width} / ${viewport.height}`;
+ state.wrapper.classList.remove('pdf-error');
+ const task=state.page.render({canvasContext:context,viewport});
+ state.task=task;state.rendering=true;
+ task.promise.then(()=>{state.rendering=false;state.rendered=true;state.task=null;}).catch(error=>{
+  state.rendering=false;state.task=null;
+  if(error?.name!=='RenderingCancelledException'){state.wrapper.classList.add('pdf-error');$('status').textContent='Falha ao renderizar uma página do PDF: '+error.message;}
+ });
+}
+function releasePdfPage(state){
+ // Deixe a renderização atual terminar para não reutilizar um canvas ainda ocupado.
+ if(state.rendering)return;
+ if(state.rendered){state.canvas.width=0;state.canvas.height=0;state.rendered=false;}
+}
+async function showPdfOriginal(file,hasText=true){
+ await disposePdfViewer();
+ pdfTextAvailable=hasText;
+ const pdfjs=await window.loadBateriaPdf();
+ pdfDocument=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+ const host=$('pdfPages'),viewer=$('viewer');host.hidden=false;$('rendered').hidden=true;$('pdfViewBtn').hidden=!hasText;$('pdfViewBtn').textContent='Ver texto extraído (cores do leitor)';
+ host.replaceChildren();pdfPageStates=[];
+ const style=getComputedStyle(viewer),availableWidth=Math.max(240,viewer.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
+ for(let pageNumber=1;pageNumber<=pdfDocument.numPages;pageNumber++){
+  const page=await pdfDocument.getPage(pageNumber),baseViewport=page.getViewport({scale:1});
+  const wrapper=document.createElement('div');wrapper.className='pdf-page';wrapper.style.aspectRatio=`${baseViewport.width} / ${baseViewport.height}`;wrapper.style.maxWidth=`${availableWidth}px`;
+  const canvas=document.createElement('canvas');wrapper.appendChild(canvas);host.appendChild(wrapper);
+  pdfPageStates.push({page,baseViewport,wrapper,canvas,rendered:false,rendering:false,task:null});
+ }
+ pdfPageObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   const state=pdfPageStates.find(item=>item.wrapper===entry.target);if(!state)continue;
+   if(entry.isIntersecting)renderPdfPage(state);else releasePdfPage(state);
+  }
+ },{root:viewer,rootMargin:'1100px 0px'});
+ for(const state of pdfPageStates)pdfPageObserver.observe(state.wrapper);
+ viewer.scrollTop=0;
+}
+function showPdfTextView(){
+ if($('pdfViewBtn').hidden)return;
+ $('pdfPages').hidden=true;$('rendered').hidden=false;$('pdfViewBtn').textContent='Ver PDF original';$('viewer').scrollTop=0;stopScroll();
+}
+function resizePdfPages(){
+ if(!pdfDocument)return;
+ const viewer=$('viewer'),style=getComputedStyle(viewer),availableWidth=Math.max(240,viewer.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
+ const viewRect=viewer.getBoundingClientRect();
+ for(const state of pdfPageStates){
+  state.wrapper.style.maxWidth=`${availableWidth}px`;
+  if(state.rendered)releasePdfPage(state);
+  const rect=state.wrapper.getBoundingClientRect();
+  if(rect.bottom>=viewRect.top-1100&&rect.top<=viewRect.bottom+1100)renderPdfPage(state);
+ }
+}
+
+function render(){
+ const raw=$('source').value;
+ const preparedLines=raw.split(/\r?\n/).map(cleanLine);
+ const fromKey=detectOriginalKey(preparedLines),toKey=$('toKey').value;
+ const lines=preparedLines.map(line=>transposeLine(line,fromKey,toKey));
+ const title=$('songName').value.trim()||'Minha música';
+ $('viewTitle').textContent=title;
+ $('viewMeta').textContent=`${boundedNumber('bpm',30,260,70)} BPM · ${boundedNumber('beats',1,12,4)}/4`;
+ $('rendered').innerHTML='';
+ $('rendered').hidden=false;$('pdfPages').hidden=true;
+ if(pdfDocument)$('pdfViewBtn').hidden=!pdfTextAvailable;
+ lines.forEach(line=>{
+   const div=document.createElement('div');
+   if(!line.trim()){div.className='blank';div.innerHTML='&nbsp;';}
+   else if(/^\[.*\]$/.test(line.trim())){div.className='section';div.textContent=line.replace(/[\[\]]/g,'');}
+   else{
+     div.className=/^(solo|baixo|bateria|teclado|violão|violao|guitarra|parado|aqui|cres|abriu|só o|so o|piano)/i.test(line.trim())?'cue':'lyric';
+     const chordPattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+     let last=0,match;
+     while((match=chordPattern.exec(line))!==null){
+       const before=line.slice(Math.max(0,match.index-1),match.index);
+       const after=line.slice(chordPattern.lastIndex,chordPattern.lastIndex+1);
+       if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))continue;
+       if(isBareNoteAtStartOfLyric(line,match.index,match[0]))continue;
+       div.appendChild(document.createTextNode(line.slice(last,match.index)));
+       const chord=document.createElement('span');chord.className='chord';chord.textContent=match[0];div.appendChild(chord);last=chordPattern.lastIndex;
+     }
+     if(last===0)div.textContent=line;else div.appendChild(document.createTextNode(line.slice(last)));
+   }
+   $('rendered').appendChild(div);
+ });
+ $('status').textContent='Leitor atualizado. Marcações numéricas removidas.';persist();
+}
+function beep(accent){
+ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+ if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+ const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+ osc.type='sine';osc.frequency.value=accent?1250:850;
+ gain.gain.setValueAtTime(Number($('volume').value)/100*0.22,audioCtx.currentTime);
+ gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.075);
+ osc.connect(gain);gain.connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+0.08);
+}
+function updateBeat(){
+ const n=boundedNumber('beats',1,12,4);
+ $('beatRead').textContent=Array.from({length:n},(_,i)=>i===beat?'●':'○').join(' ');
+}
+function updateMetroButtons(){
+ const active=Boolean(metroTimer);
+ $('metroBtn').textContent=active?'■ Parar metrônomo':'▶ Iniciar metrônomo';
+ $('mobileMetroBtn').textContent=active?'■ Parar':'▶ Metrônomo';
+ for(const id of ['metroBtn','mobileMetroBtn'])$(id).classList.toggle('active',active);
+}
+function stopMetro(){metroGeneration++;if(metroTimer){clearTimeout(metroTimer);metroTimer=null;}updateMetroButtons();}
+function startMetro(){
+ stopMetro();const generation=metroGeneration;beat=0;const tick=()=>{if(generation!==metroGeneration)return;beep(beat===0);updateBeat();beat=(beat+1)%boundedNumber('beats',1,12,4);metroTimer=setTimeout(tick,60000/boundedNumber('bpm',30,260,70));};tick();
+ updateMetroButtons();
+}
+let scrollLastTime=0,scrollRemainder=0;
+function updateScrollButtons(){
+ const label=scrolling?'Ⅱ Pausar rolagem':'▶ Rolar';
+ for(const id of ['scrollBtn','fullScrollBtn','mobileScrollBtn']){$(id).textContent=id==='mobileScrollBtn'?(scrolling?'Ⅱ Pausar':'▶ Rolar'):label;$(id).classList.toggle('active',scrolling);}
+}
+function scrollStep(now){
+ if(!scrolling)return;
+ if(scrollLastTime===0)scrollLastTime=now;
+ const elapsed=Math.min(50,Math.max(0,now-scrollLastTime));scrollLastTime=now;
+ // Fine, slow range for following a song: about 0.9 to 14 px per second.
+ const v=$('viewer'),pixelsPerSecond=0.75+Number($('speed').value)*0.13;
+ scrollRemainder+=pixelsPerSecond*elapsed/1000;
+ const wholePixels=Math.floor(scrollRemainder);
+ if(wholePixels>0){v.scrollTop+=wholePixels;scrollRemainder-=wholePixels;}
+ if(v.scrollTop+v.clientHeight>=v.scrollHeight-2){stopScroll();return;}
+ scrollFrame=requestAnimationFrame(scrollStep);
+}
+function stopScroll(){scrolling=false;if(scrollFrame)cancelAnimationFrame(scrollFrame);scrollFrame=null;scrollLastTime=0;scrollRemainder=0;updateScrollButtons();}
+function toggleScroll(){
+ const v=$('viewer');
+ if(!scrolling&&v.scrollHeight<=v.clientHeight+2){$('status').textContent='A cifra cabe na área visível; não há conteúdo para rolar.';return;}
+ if(!scrolling&&v.scrollTop+v.clientHeight>=v.scrollHeight-2)v.scrollTop=0;
+ scrolling=!scrolling;updateScrollButtons();
+ if(scrolling){scrollLastTime=0;scrollRemainder=0;scrollFrame=requestAnimationFrame(scrollStep);}
+ else stopScroll();
+}
+$('metroBtn').onclick=()=>metroTimer?stopMetro():startMetro();
+$('mobileMetroBtn').onclick=()=>metroTimer?stopMetro():startMetro();
+$('scrollBtn').onclick=toggleScroll;
+$('fullScrollBtn').onclick=toggleScroll;
+$('mobileScrollBtn').onclick=toggleScroll;
+$('mobileSettingsBtn').onclick=()=>$('settings').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+$('topBtn').onclick=()=>{$('viewer').scrollTop=0;stopScroll();};
+$('loadBtn').onclick=render;
+$('toKey').onchange=()=>{
+ const preparedLines=$('source').value.split(/\r?\n/).map(cleanLine);
+ const fromKey=detectOriginalKey(preparedLines),toKey=$('toKey').value,hasBoth=Boolean(fromKey&&toKey);
+ if(toKey&&pdfDocument&&!pdfPages.hidden&&!pdfTextAvailable){
+  $('transposeHint').textContent='Este PDF é uma digitalização sem texto selecionável. A página original não pode ser transposta; use uma cifra em Word ou texto.';
+  $('status').textContent='Não foi possível transpor: este PDF é uma imagem digitalizada e precisa de OCR ou de uma versão em texto.';
+  return;
+ }
+ render();
+ $('transposeHint').textContent=hasBoth?`Tom aplicado: ${fromKey} → ${toKey}. Origem identificada automaticamente pelos acordes. ${pdfDocument?'O leitor mudou para o texto extraído; toque em “Ver PDF original” para voltar.':'O texto original da cifra foi preservado.'}`:toKey?'Não consegui identificar o tom atual pelos acordes desta cifra.':'Tom original restaurado. Use −/+ para transpor semitom por semitom.';
+ if(hasBoth&&pdfDocument){$('status').textContent=`Cifra transposta de ${fromKey} para ${toKey}. O PDF original continua disponível no botão abaixo.`;}
+};
+$('lowerKeyBtn').onclick=()=>stepKey(-1);
+$('raiseKeyBtn').onclick=()=>stepKey(1);
+$('librarySelect').addEventListener('input',()=>renderSongLibraryOptions());
+$('librarySelect').addEventListener('change',async()=>{const selected=selectedLibrarySong();if(!selected)return;try{const song=await libraryRequest('readonly','get',selected.nameKey);if($('librarySelect').value!==selected.name)return;if(song){const opened=await loadLibrarySong(song);if(opened&&matchMedia('(max-width: 850px)').matches)$('viewer').scrollIntoView({block:'start'});}else{await refreshSongLibrary();$('status').textContent='Esta música não está mais na biblioteca.';}}catch(error){$('status').textContent='Não foi possível abrir a biblioteca: '+error.message;}});
+$('saveLibraryBtn').onclick=saveCurrentSong;
+$('deleteLibraryBtn').onclick=async()=>{const selected=selectedLibrarySong();if(!selected){$('status').textContent='Digite e escolha uma música para excluir.';return;}const name=selected.name;if(!window.confirm(`Excluir “${name}” da biblioteca deste dispositivo?`))return;try{await libraryRequest('readwrite','delete',selected.nameKey);$('librarySelect').value='';await refreshSongLibrary();$('status').textContent=`“${name}” excluída da biblioteca.`;}catch(error){$('status').textContent='Não foi possível excluir: '+error.message;}};
+$('linkFolderBtn').onclick=connectCifraFolder;
+$('folderPicker').addEventListener('change',async event=>{const files=[...event.target.files||[]],root=(files[0]?.webkitRelativePath||'Cifras').split('/')[0];await importFolderFiles(files.map(file=>{const parts=(file.webkitRelativePath||file.name).split('/');return {file,relativePath:parts.length>1?parts.slice(1).join('/'):parts[0]};}),root);event.target.value='';});
+$('sampleBtn').onclick=async()=>{await disposePdfViewer();sourceFromPdf=false;currentFileBlob=null;currentFileName='';currentFileType='';$('toKey').value='';$('source').value=sample;$('songName').value='Se Eu Não Te Ouvir';$('bpm').value=70;render();};
+$('bpm').oninput=()=>{const bpm=boundedNumber('bpm',30,260,70);$('bpmRead').textContent=bpm;$('viewMeta').textContent=`${bpm} BPM · ${boundedNumber('beats',1,12,4)}/4`;if(metroTimer)startMetro();persist();};
+$('beats').oninput=()=>{updateBeat();$('viewMeta').textContent=`${boundedNumber('bpm',30,260,70)} BPM · ${boundedNumber('beats',1,12,4)}/4`;if(metroTimer)startMetro();persist();};
+$('speed').oninput=()=>{$('speedVal').textContent=$('speed').value+'%';persist();};
+$('slowerBtn').onclick=()=>{$('speed').value=Math.max(1,Number($('speed').value)-1);$('speed').oninput();};
+$('fasterBtn').onclick=()=>{$('speed').value=Math.min(100,Number($('speed').value)+1);$('speed').oninput();};
+$('volume').oninput=()=>persist();
+$('tapBtn').onclick=()=>{const now=performance.now();if(lastTap&&now-lastTap<2000){taps.push(60000/(now-lastTap));if(taps.length>5)taps.shift();const avg=taps.reduce((a,b)=>a+b,0)/taps.length;$('bpm').value=String(Math.round(avg));$('bpm').oninput();}else taps=[];lastTap=now;$('status').textContent=taps.length?`Tap tempo: ${Math.round(taps.reduce((a,b)=>a+b,0)/taps.length)} BPM`:'Toque mais vezes no ritmo para calcular o andamento.';};
+$('fullBtn').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch{$('status').textContent='A tela cheia não está disponível neste navegador.';}};
+document.addEventListener('fullscreenchange',()=>{const active=Boolean(document.fullscreenElement);document.body.classList.toggle('fullscreen',active);$('fullBtn').textContent=active?'Sair da tela cheia':'Tela cheia';if(pdfDocument)requestAnimationFrame(resizePdfPages);});
+window.addEventListener('resize',()=>{if(pdfDocument)requestAnimationFrame(resizePdfPages);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&metroTimer)stopMetro();});
+document.addEventListener('keydown',e=>{if(e.target.isContentEditable||['TEXTAREA','INPUT','SELECT','BUTTON'].includes(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;if(e.code==='Space'){e.preventDefault();toggleScroll();}if(e.key.toLowerCase()==='m')metroTimer?stopMetro():startMetro();if(e.key==='Home')$('topBtn').click();});
+$('wordFile').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(file)await importMusicFile(file);});
+$('pdfViewBtn').onclick=()=>{
+ const showText=!$('pdfPages').hidden;
+ $('pdfPages').hidden=showText;$('rendered').hidden=!showText;
+ $('pdfViewBtn').textContent=showText?'Ver PDF original':'Ver texto extraído (cores do leitor)';
+ $('viewer').scrollTop=0;stopScroll();
+};
+const hasSavedSession=restore();
+if(!hasSavedSession){$('source').value=sample;$('songName').value='Se Eu Não Te Ouvir';}
+$('bpmRead').textContent=boundedNumber('bpm',30,260,70);updateBeat();$('speed').oninput();render();refreshSongLibrary();resumeFolderMonitor();preloadBundledLibrary();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js');
+  });
+}
+</script>
+</body>
+</html>
