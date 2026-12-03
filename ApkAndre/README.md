@@ -2,7 +2,7 @@
 
 Leitor local de partituras PDF com rolagem automática e metrônomo.
 
-O modo foco oculta os elementos decorativos e mantém os controles de leitura visíveis. Ao abrir PDFs com texto selecionável, o leitor tenta localizar uma indicação explícita de andamento (como `♩ = 90`) e ajustar o metrônomo. Partituras digitalizadas como imagem precisam de ajuste manual; confira também eventuais mudanças de andamento ao longo da música.
+O modo foco amplia a partitura para ocupar a tela e deixa apenas um botão discreto para sair; ajuste rolagem e metrônomo antes de ativá-lo. Ao abrir PDFs com texto selecionável, o leitor tenta localizar uma indicação explícita de andamento (como `♩ = 90`) e ajustar o metrônomo. Partituras digitalizadas como imagem precisam de ajuste manual; confira também eventuais mudanças de andamento ao longo da música.
 
 ## Testar no computador
 

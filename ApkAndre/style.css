@@ -316,33 +316,73 @@ footer {
   letter-spacing: .8px;
 }
 [hidden] { display: none !important; }
-.focus-mode { min-height: 100dvh; }
+.focus-mode {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+}
 .focus-mode .topbar,
 .focus-mode .intro,
 .focus-mode .install-hint,
 .focus-mode footer { display: none; }
 .focus-mode main {
   display: flex;
-  width: min(1500px, 100%);
+  width: 100%;
+  height: 100vh;
   height: 100dvh;
   flex-direction: column;
-  padding: 10px;
+  padding: 0;
 }
 .focus-mode .reader-card {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  border-radius: 12px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
-.focus-mode .reader-head { min-height: 52px; padding: 7px 14px; }
-.focus-mode .file-icon,
-.focus-mode .file-info small { display: none; }
-.focus-mode .reader-controls { flex: 0 0 auto; }
-.focus-mode .scroll-control,
-.focus-mode .metro-control { min-height: 66px; padding: 8px 14px; }
-.focus-mode .reader { height: auto; min-height: 0; flex: 1; }
+.focus-mode .reader-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  min-height: 0;
+  justify-content: flex-end;
+  padding: 8px;
+  border: 0;
+  pointer-events: none;
+}
+.focus-mode .file-info,
+.focus-mode .page-counter,
+.focus-mode .reader-controls,
 .focus-mode .status:not(.error) { display: none; }
+.focus-mode .focus-toggle {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  min-height: 32px;
+  padding: 0 9px;
+  border-color: #9fb3ab;
+  background: #101a23d9;
+  color: #e7f2ef;
+  opacity: .68;
+  pointer-events: auto;
+}
+.focus-mode .focus-toggle:hover,
+.focus-mode .focus-toggle:focus-visible { opacity: 1; }
+.focus-mode .reader { height: auto; min-height: 0; flex: 1; }
+.focus-mode .status.error {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 3;
+  min-height: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #121e28e8;
+}
 @media (max-width: 760px) {
   .topbar { height: 64px; padding: 0 5vw; }
   .topbar-note { font-size: 10px; }
@@ -358,13 +398,6 @@ footer {
   .pages { padding: 12px 7px 25px; }
   .page-frame { margin-bottom: 12px; padding: 7px; }
   footer { padding-bottom: 16px; font-size: 8px; }
-  .focus-mode main { padding: 6px; }
-  .focus-mode .reader-head { min-height: 46px; padding: 6px 9px; }
-  .focus-mode .reader-controls { grid-template-columns: 1fr; }
-  .focus-mode .scroll-control,
-  .focus-mode .metro-control { min-height: 58px; padding: 7px 9px; }
-  .focus-mode .scroll-control { border-bottom: 1px solid var(--line); }
-  .focus-mode .focus-toggle { min-height: 32px; padding: 0 8px; }
 }
 @media (max-width: 390px) {
   .scroll-control, .metro-control { gap: 9px; }
