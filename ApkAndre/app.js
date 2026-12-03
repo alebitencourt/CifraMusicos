@@ -71,6 +71,37 @@ function updatePageCounter() {
   $('pageCounter').textContent = `${closest.number} / ${pageRecords.length}`;
 }
 
+function findTempoMarking(text, pageNumber) {
+  const patterns = [
+    /[♩𝅘𝅥q]\s*=\s*(\d{2,3})/giu,
+    /\b(?:quarter\s+note|sem[ií]nima)\s*=\s*(\d{2,3})/giu,
+    /\b(\d{2,3})\s*(?:BPM|batidas\s+por\s+minuto)\b/giu
+  ];
+  const matches = [];
+
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const bpm = Number(match[1]);
+      if (bpm >= 30 && bpm <= 240) {
+        matches.push({ bpm, marking: match[0], index: match.index });
+      }
+    }
+  }
+
+  matches.sort((first, second) => first.index - second.index);
+  return matches.length ? { ...matches[0], pageNumber } : null;
+}
+
+function rerenderVisiblePages() {
+  const sequence = loadSequence;
+  for (const record of pageRecords) {
+    if (record.rendered) {
+      record.rendered = false;
+      renderPage(record, sequence);
+    }
+  }
+}
+
 async function renderPage(record, sequence) {
   if (record.rendered || record.rendering || sequence !== loadSequence) return;
   record.rendering = true;
@@ -143,9 +174,23 @@ async function openPdf(file) {
       }
     }, { root: reader, rootMargin: '700px 0px' });
 
+    let tempoMarking = null;
+    let tempoExtractionFailed = false;
     for (let number = 1; number <= pdfDocument.numPages; number++) {
       if (sequence !== loadSequence) return;
       const page = await pdfDocument.getPage(number);
+      if (!tempoMarking) {
+        try {
+          const textContent = await page.getTextContent();
+          const pageText = textContent.items
+            .map(item => typeof item.str === 'string' ? item.str : '')
+            .join(' ');
+          tempoMarking = findTempoMarking(pageText, number);
+        } catch (error) {
+          tempoExtractionFailed = true;
+          console.error(`Não foi possível ler o texto da página ${number}.`, error);
+        }
+      }
       const baseViewport = page.getViewport({ scale: 1 });
       const frame = document.createElement('article');
       frame.className = 'page-frame';
@@ -177,7 +222,14 @@ async function openPdf(file) {
     $('scrollToggle').disabled = false;
     await renderPage(pageRecords[0], sequence);
     updatePageCounter();
-    showStatus('PDF pronto para leitura. O reconhecimento das notas não é necessário.');
+    if (tempoMarking) {
+      $('bpm').value = String(tempoMarking.bpm);
+      showStatus(`Andamento ${tempoMarking.marking} encontrado na página ${tempoMarking.pageNumber}; metrônomo ajustado para ${tempoMarking.bpm} BPM. Confira se há mudanças posteriores.`);
+    } else if (tempoExtractionFailed) {
+      showStatus('Não foi possível ler o texto do PDF para detectar o andamento. Ajuste o BPM manualmente.', true);
+    } else {
+      showStatus('Não encontrei marcação de andamento no texto do PDF. Em partituras escaneadas, ajuste o BPM manualmente.');
+    }
   } catch (error) {
     if (sequence !== loadSequence) return;
     console.error('Não foi possível abrir o PDF.', error);
@@ -246,6 +298,20 @@ $('scrollToggle').addEventListener('click', () => {
   setScrollRunning(!scrollRunning);
 });
 
+$('focusToggle').addEventListener('click', () => {
+  const enabled = !document.body.classList.contains('focus-mode');
+  document.body.classList.toggle('focus-mode', enabled);
+  $('focusToggle').textContent = enabled ? 'Sair do foco' : 'Modo foco';
+  $('focusToggle').setAttribute('aria-pressed', String(enabled));
+  window.setTimeout(rerenderVisiblePages, 180);
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.body.classList.contains('focus-mode')) {
+    $('focusToggle').click();
+  }
+});
+
 $('scrollSpeed').addEventListener('input', event => {
   $('speedValue').textContent = `${event.target.value} px/s`;
 });
@@ -312,13 +378,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 let resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    const sequence = loadSequence;
-    for (const record of pageRecords) {
-      if (record.rendered) {
-        record.rendered = false;
-        renderPage(record, sequence);
-      }
-    }
-  }, 180);
+  resizeTimer = setTimeout(rerenderVisiblePages, 180);
 });
