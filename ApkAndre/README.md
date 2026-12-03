@@ -6,9 +6,9 @@ Leitor local de partituras PDF com rolagem automática e metrônomo.
 
 Abra `index.html` em um navegador, escolha um PDF e use os controles de rolagem e metrônomo. Os arquivos não são enviados para um servidor. Mantenha `assets/pdf-offline.js` junto dos outros arquivos para abrir PDFs sem conexão.
 
-## Publicado no GitHub Pages
+## Publicação no GitHub Pages
 
-O leitor está disponível em `https://alebitencourt.github.io/CifraMusicos/ApkAndre/`, separado da página principal do CifraMusicos. No iPhone, abra esse endereço no Safari:
+O endereço previsto é `https://alebitencourt.github.io/CifraMusicos/ApkAndre/`, separado da página principal do CifraMusicos. A publicação ainda depende da autenticação no GitHub. Depois da publicação, abra esse endereço no Safari do iPhone:
 
 1. Toque em **Compartilhar**.
 2. Escolha **Adicionar à Tela de Início**.
