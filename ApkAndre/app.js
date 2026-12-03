@@ -12,6 +12,8 @@ let loadSequence = 0;
 let scrollRunning = false;
 let scrollFrame = 0;
 let previousFrameTime = 0;
+let scrollPosition = 0;
+let lastScrollTop = 0;
 let audioContext = null;
 let metroRunning = false;
 let metroTimer = 0;
@@ -38,7 +40,11 @@ function setScrollRunning(running) {
   cancelAnimationFrame(scrollFrame);
   $('scrollToggle').textContent = running ? 'Ⅱ Pausar rolagem' : '▶ Rolar partitura';
   $('scrollToggle').setAttribute('aria-pressed', String(running));
-  if (running) scrollFrame = requestAnimationFrame(scrollStep);
+  if (running) {
+    scrollPosition = reader.scrollTop;
+    lastScrollTop = reader.scrollTop;
+    scrollFrame = requestAnimationFrame(scrollStep);
+  }
 }
 
 function scrollStep(now) {
@@ -46,7 +52,11 @@ function scrollStep(now) {
   if (!previousFrameTime) previousFrameTime = now;
   const elapsed = now - previousFrameTime;
   previousFrameTime = now;
-  reader.scrollTop += Number($('scrollSpeed').value) * elapsed / 1000;
+  const currentScrollTop = reader.scrollTop;
+  if (Math.abs(currentScrollTop - lastScrollTop) > 1) scrollPosition = currentScrollTop;
+  scrollPosition += Number($('scrollSpeed').value) * elapsed / 1000;
+  reader.scrollTop = scrollPosition;
+  lastScrollTop = reader.scrollTop;
   if (reader.scrollTop + reader.clientHeight >= reader.scrollHeight - 1) {
     setScrollRunning(false);
     showStatus('Fim da partitura. Você pode voltar ao início e recomeçar.');

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'estante-andre-v3';
+const CACHE_NAME = 'estante-andre-v4';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=4',
+  './app.js?v=4',
   './manifest.webmanifest',
   './assets/pdf-offline.js',
   './icons/icon-180.png',

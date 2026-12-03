@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
   <title>André · Leitor de Partituras</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -54,8 +54,8 @@
             <span aria-hidden="true">▶</span> Rolar partitura
           </button>
           <label class="range-control" for="scrollSpeed">
-            <span>VELOCIDADE <output id="speedValue">35 px/s</output></span>
-            <input id="scrollSpeed" type="range" min="10" max="120" value="35" aria-label="Velocidade da rolagem">
+            <span>VELOCIDADE <output id="speedValue">12 px/s</output></span>
+            <input id="scrollSpeed" type="range" min="2" max="60" value="12" aria-label="Velocidade da rolagem">
           </label>
         </div>
 
@@ -87,6 +87,6 @@
   </main>
 
   <script src="assets/pdf-offline.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
