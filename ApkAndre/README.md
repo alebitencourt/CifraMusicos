@@ -8,7 +8,7 @@ Abra `index.html` em um navegador, escolha um PDF e use os controles de rolagem 
 
 ## Publicação no GitHub Pages
 
-O endereço previsto é `https://alebitencourt.github.io/CifraMusicos/ApkAndre/`, separado da página principal do CifraMusicos. A publicação ainda depende da autenticação no GitHub. Depois da publicação, abra esse endereço no Safari do iPhone:
+O leitor está disponível em `https://alebitencourt.github.io/CifraMusicos/ApkAndre/`, separado da página principal do CifraMusicos. No iPhone, abra esse endereço no Safari:
 
 1. Toque em **Compartilhar**.
 2. Escolha **Adicionar à Tela de Início**.
