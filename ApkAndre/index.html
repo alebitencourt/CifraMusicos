@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b131b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Estante do André">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+  <title>André · Leitor de Partituras</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Leitor de partituras do André">
+      <span class="brand-mark" aria-hidden="true">𝄞</span>
+      <span><strong>ESTANTE</strong><small>DO ANDRÉ</small></span>
+    </a>
+    <div class="topbar-note"><span class="live-dot"></span> Seus PDFs ficam neste aparelho</div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">LEITURA SEM PRESSA</p>
+        <h1>Deixe a música<br><em>seguir o seu ritmo.</em></h1>
+      </div>
+      <label class="open-button" for="pdfFile"><span aria-hidden="true">＋</span> Abrir partitura PDF</label>
+      <input id="pdfFile" type="file" accept="application/pdf,.pdf" hidden>
+    </section>
+
+    <aside class="install-hint">
+      <span class="install-symbol" aria-hidden="true">⌂</span>
+      <div><strong>Instalar no iPhone</strong><p>Abra este link no Safari, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>.</p></div>
+    </aside>
+
+    <section class="reader-card" aria-label="Leitor de partitura">
+      <div class="reader-head">
+        <div class="file-info">
+          <span class="file-icon" aria-hidden="true">PDF</span>
+          <div><strong id="fileName">Sua partitura</strong><small id="fileMeta">Abra um PDF para começar</small></div>
+        </div>
+        <div id="pageCounter" class="page-counter" aria-live="polite">— / —</div>
+      </div>
+
+      <div class="reader-controls">
+        <div class="scroll-control">
+          <button id="scrollToggle" class="control-primary" type="button" aria-pressed="false" disabled>
+            <span aria-hidden="true">▶</span> Rolar partitura
+          </button>
+          <label class="range-control" for="scrollSpeed">
+            <span>VELOCIDADE <output id="speedValue">35 px/s</output></span>
+            <input id="scrollSpeed" type="range" min="10" max="120" value="35" aria-label="Velocidade da rolagem">
+          </label>
+        </div>
+
+        <div class="metro-control">
+          <button id="metroToggle" class="control-secondary" type="button" aria-pressed="false">
+            <span aria-hidden="true">♪</span> Iniciar metrônomo
+          </button>
+          <label class="bpm-control" for="bpm">
+            <span>ANDAMENTO</span>
+            <span class="bpm-input"><input id="bpm" type="number" min="30" max="240" value="80" inputmode="numeric"> <small>BPM</small></span>
+          </label>
+          <output id="beat" class="beat" aria-label="Pulso atual">—</output>
+        </div>
+      </div>
+
+      <div id="reader" class="reader" tabindex="0" aria-label="Páginas da partitura">
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">♬</div>
+          <h2>Sua estante está pronta</h2>
+          <p>Abra um PDF ou arraste a partitura até aqui.<br>Depois, ajuste a rolagem e toque no seu tempo.</p>
+          <label class="empty-button" for="pdfFile">Escolher um PDF</label>
+        </div>
+        <div id="pages" class="pages" hidden></div>
+      </div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <footer><span>LEITOR DE PARTITURAS</span><span>PDFs e áudio processados localmente</span></footer>
+  </main>
+
+  <script src="assets/pdf-offline.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
