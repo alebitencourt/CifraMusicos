@@ -86,6 +86,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .fullscreen main{display:block;max-width:1100px;padding:16px}
 .fullscreen #settings{display:none}
 .fullscreen .viewer{height:calc(100vh - 82px);max-height:none;font-size:26px;margin:0 auto;padding:42px 64px}
+.iphone-pinch-zoom .viewer{touch-action:pan-x pan-y}
 .full-scroll-control{display:none}
 .fullscreen .full-scroll-control{display:inline-flex;position:fixed;right:24px;bottom:24px;z-index:10;box-shadow:0 8px 28px #0008}
 .top-actions{display:flex;gap:8px;align-items:center}
@@ -204,7 +205,7 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 <div class="hint">Os números de marcação antes dos acordes e as contagens como 1.2.3.4 são removidos da leitura. Números que fazem parte do nome do acorde, como C4, são preservados. O metrônomo e a rolagem funcionam separadamente nesta primeira versão.</div>
 </aside>
 <section class="viewer" id="viewer">
-<div class="song-title" id="viewTitle">Minha música</div><div class="song-meta" id="viewMeta">70 BPM · 4/4</div><div class="song" id="rendered">Cole sua música no painel ao lado e clique em “Atualizar leitor”.</div><div id="pdfPages" hidden></div><button class="secondary chord-insert-toggle" id="chordInsertToggle" type="button">+ Inserir acorde</button>
+<div id="readingContent"><div class="song-title" id="viewTitle">Minha música</div><div class="song-meta" id="viewMeta">70 BPM · 4/4</div><div class="song" id="rendered">Cole sua música no painel ao lado e clique em “Atualizar leitor”.</div><div id="pdfPages" hidden></div></div><button class="secondary chord-insert-toggle" id="chordInsertToggle" type="button">+ Inserir acorde</button>
 </section>
 </main>
 <div class="chord-inserter" id="chordInserter">
@@ -1106,16 +1107,47 @@ $('fullBtn').onclick=async()=>{
   setFullscreenUi(true,true);
  }
 };
+let readingZoom=1,pinchState=null;
+function setReadingWidth(){
+ const viewer=$('viewer'),style=getComputedStyle(viewer);
+ $('readingContent').style.width=`${Math.max(1,viewer.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight))}px`;
+}
 function setFullscreenUi(active,fallback=false){
  fallbackFullscreen=active&&fallback;
  document.body.classList.toggle('fullscreen',active);
+ document.body.classList.toggle('iphone-pinch-zoom',active&&/iPhone|iPod/i.test(navigator.userAgent)&&CSS.supports('zoom','1'));
+ if(!active){readingZoom=1;pinchState=null;$('readingContent').style.zoom='';$('readingContent').style.width='';}
  $('fullBtn').textContent=active?'Sair da tela cheia':'Tela cheia';
  $('fullBtn').setAttribute('aria-pressed',String(active));
  if(pdfDocument)requestAnimationFrame(resizePdfPages);
  requestAnimationFrame(()=>{$('viewer').scrollTop=0;});
 }
+function pinchGeometry(touches){
+ const a=touches[0],b=touches[1];
+ return {distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2};
+}
+$('viewer').addEventListener('touchstart',event=>{
+ if(!document.body.classList.contains('iphone-pinch-zoom'))return;
+ if(event.touches.length!==2){pinchState=null;return;}
+ const point=pinchGeometry(event.touches);if(!point.distance)return;
+ const rect=$('readingContent').getBoundingClientRect();
+ pinchState={distance:point.distance,zoom:readingZoom,x:(point.x-rect.left)/readingZoom,y:(point.y-rect.top)/readingZoom};
+ if(event.cancelable)event.preventDefault();
+},{passive:false});
+$('viewer').addEventListener('touchmove',event=>{
+ if(!pinchState||event.touches.length!==2)return;
+ if(event.cancelable)event.preventDefault();
+ const point=pinchGeometry(event.touches),viewer=$('viewer'),content=$('readingContent');
+ readingZoom=Math.max(0.75,Math.min(3,pinchState.zoom*point.distance/pinchState.distance));
+ setReadingWidth();content.style.zoom=String(readingZoom);
+ const rect=content.getBoundingClientRect();
+ viewer.scrollLeft+=rect.left+pinchState.x*readingZoom-point.x;
+ viewer.scrollTop+=rect.top+pinchState.y*readingZoom-point.y;
+},{passive:false});
+for(const name of ['touchend','touchcancel'])$('viewer').addEventListener(name,event=>{if(event.touches.length<2)pinchState=null;});
+for(const name of ['gesturestart','gesturechange','gestureend'])$('viewer').addEventListener(name,event=>{if(document.body.classList.contains('iphone-pinch-zoom')&&event.cancelable)event.preventDefault();},{passive:false});
 document.addEventListener('fullscreenchange',()=>setFullscreenUi(Boolean(document.fullscreenElement)));
-window.addEventListener('resize',()=>{if(pdfDocument)requestAnimationFrame(resizePdfPages);});
+window.addEventListener('resize',()=>{if($('readingContent').style.zoom)setReadingWidth();if(pdfDocument)requestAnimationFrame(resizePdfPages);});
 document.addEventListener('visibilitychange',()=>{scrollLastTime=0;if(document.hidden&&metroTimer)stopMetro();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&fallbackFullscreen){e.preventDefault();setFullscreenUi(false);return;}
