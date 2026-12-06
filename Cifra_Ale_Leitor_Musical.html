@@ -385,6 +385,11 @@ async function librarySetting(method,value){
  });
 }
 function normalizeSongName(name){return String(name||'').replace(/\.(docx|pdf)$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');}
+function isExcludedLibraryFile(name,path=''){
+ const normalized=normalizeSongName(name);
+ return /^(?:\._|~\$)/.test(String(name||''))||/(^|\/)__MACOSX(\/|$)/i.test(path)||
+  /(^|[^a-z0-9])(contratos?|laudos?|parecer(?:es)?|declarac(?:ao|oes)|recibos?|boletos?|extratos?|relatorios?|pericias?|intimac(?:ao|oes)|despachos?|processos?|judicial|judiciais|juridic[oa]s?|petic(?:ao|oes)|sentencas?|acordaos?|audiencias?|alvaras?)(?=$|[^a-z]|defis)/.test(normalized);
+}
 async function refreshSongLibrary(selectName=''){
  try{
   const currentValue=$('librarySelect').value,currentSong=songLibraryCache.find(song=>song.name===currentValue);
@@ -468,15 +473,16 @@ async function importFolderFiles(entries,folderName='Cifras'){
   const groups=new Map();
   for(const item of supported){const base=item.file.name.replace(/\.(pdf|docx)$/i,'').trim()||'Música sem título',key=normalizeSongName(base);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({...item,base,key});}
   const duplicateGroups=[...groups.values()].filter(group=>group.length>1).length;
-  const existingSongs=await libraryRequest('readonly','getAll'),existingByKey=new Map(existingSongs.map(song=>[song.nameKey,song]));
+  const existingSongs=await libraryRequest('readonly','getAll'),existingByKey=new Map(existingSongs.map(song=>[song.nameKey,song])),existingByPath=new Map(existingSongs.filter(song=>song.sourcePath).map(song=>[song.sourcePath,song]));
   let imported=0,updated=0,unchanged=0,failed=0,index=0;
   const total=supported.length;
   for(const group of groups.values())for(const item of group){
    index++;
-   const file=item.file,isPdf=/\.pdf$/i.test(file.name),sourcePath=item.sourcePath||item.relativePath,signature=fileSignature(file,item.relativePath);
+   const file=item.file,isPdf=/\.pdf$/i.test(file.name),sourcePath=item.sourcePath||item.relativePath,signature=item.signature||fileSignature(file,item.relativePath);
    const parent=item.relativePath.includes('/')?item.relativePath.slice(0,item.relativePath.lastIndexOf('/')):folderName;
-   let displayName=group.length>1?`${item.base} — ${parent}`:item.base;
-   let nameKey=normalizeSongName(displayName),existing=existingByKey.get(nameKey);
+   const previous=sourcePath.startsWith('site-bundle/')?existingByPath.get(sourcePath):null;
+   let displayName=previous?previous.name:group.length>1?`${item.base} — ${parent}`:item.base;
+   let nameKey=previous?previous.nameKey:normalizeSongName(displayName),existing=existingByKey.get(nameKey);
    if(existing&&existing.sourcePath===sourcePath&&existing.signature===signature){unchanged++;if(index%8===0){$('libraryHint').textContent=`Sincronizando ${index}/${total}: ${displayName}`;await new Promise(requestAnimationFrame);}continue;}
    if(existing&&existing.sourcePath!==sourcePath){displayName=`${displayName} — ${isPdf?'PDF':'Word'}`;nameKey=normalizeSongName(displayName);existing=existingByKey.get(nameKey);}
    let suffix=2,baseDisplayName=displayName;
@@ -546,6 +552,38 @@ async function preloadBundledLibrary(){
   }
   await importFolderFiles(entries,'Cifras do APK');
  }catch(error){$('libraryHint').textContent='Não consegui preparar a biblioteca pré-carregada: '+error.message;}
+}
+
+async function preloadWebsiteLibrary(){
+ try{
+  const response=await fetch('https://api.github.com/repos/alebitencourt/CifraMusicos/git/trees/main?recursive=1',{cache:'no-store'});
+  if(!response.ok)throw new Error(`GitHub respondeu HTTP ${response.status}.`);
+  const tree=await response.json();
+  if(tree.truncated||!Array.isArray(tree.tree))throw new Error('A lista de arquivos do GitHub está incompleta.');
+  const files=tree.tree.filter(item=>item.type==='blob'&&typeof item.path==='string'&&typeof item.sha==='string'&&item.path.startsWith('Cifras/')&&/\.docx$/i.test(item.path)&&!isExcludedLibraryFile(item.path.split('/').pop(),item.path));
+  if(!files.length){$('libraryHint').textContent='Nenhum arquivo Word encontrado na pasta Cifras do site.';return;}
+  const saved=await librarySetting('get','websiteCifraVersions'),versions=new Map(saved?.versions||[]);
+  const pending=files.filter(item=>versions.get(item.path)!==item.sha);
+  if(!pending.length)return;
+  const entries=[];let failed=0;
+  for(let index=0;index<pending.length;index++){
+   const item=pending[index],relativePath=item.path.slice('Cifras/'.length),url='./'+item.path.split('/').map(encodeURIComponent).join('/');
+   $('libraryHint').textContent=`Preparando cifras do site: ${index+1}/${pending.length}.`;
+   try{
+    const fileResponse=await fetch(url,{cache:'no-store'});
+    if(!fileResponse.ok)throw new Error(`HTTP ${fileResponse.status}`);
+    const blob=await fileResponse.blob(),name=relativePath.split('/').pop();
+    entries.push({file:new File([blob],name,{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',lastModified:0}),relativePath,sourcePath:`site-bundle/${item.path}`,signature:item.sha});
+   }catch(error){failed++;console.error(`Não foi possível baixar ${item.path}:`,error);}
+  }
+  if(entries.length){
+   await importFolderFiles(entries,'Cifras do site');
+   const imported=await libraryRequest('readonly','getAll');
+   for(const song of imported)if(song.sourcePath?.startsWith('site-bundle/'))versions.set(song.sourcePath.slice('site-bundle/'.length),song.signature);
+   await librarySetting('put',{key:'websiteCifraVersions',versions:[...versions]});
+  }
+  if(failed)$('libraryHint').textContent+=` ${failed} arquivo(s) não puderam ser baixados; reabra o site para tentar novamente.`;
+ }catch(error){$('libraryHint').textContent='Não consegui atualizar as cifras do site: '+error.message+' As músicas salvas continuam disponíveis.';}
 }
 
 // Leitor DOCX sem bibliotecas externas: abre o ZIP e extrai word/document.xml.
@@ -1136,7 +1174,9 @@ $('pdfViewBtn').onclick=()=>{
 };
 const hasSavedSession=restore();
 if(!hasSavedSession){$('source').value=sample;$('songName').value='Se Eu Não Te Ouvir';}
-$('bpmRead').textContent=boundedNumber('bpm',30,260,70);updateBeat();$('speed').oninput();render();refreshSongLibrary();resumeFolderMonitor();preloadBundledLibrary();
+$('bpmRead').textContent=boundedNumber('bpm',30,260,70);updateBeat();$('speed').oninput();render();
+async function initializeLibrary(){await refreshSongLibrary();await resumeFolderMonitor();await preloadBundledLibrary();if(location.hostname==='alebitencourt.github.io'&&location.pathname.startsWith('/CifraMusicos/'))await preloadWebsiteLibrary();}
+initializeLibrary();
 </script>
 <script>
 if ('serviceWorker' in navigator) {
