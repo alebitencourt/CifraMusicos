@@ -35,6 +35,12 @@ button.active{background:var(--green);color:#07170f}
 .metric{background:linear-gradient(145deg,#0b1627,#101f34);border:1px solid var(--line);border-radius:12px;padding:11px;text-align:center}
 .metric strong{display:block;color:var(--gold);font-size:28px}.metric small{color:var(--muted)}
 input[type=range]{width:100%;accent-color:var(--gold)}
+.library-box{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0a1322}
+.library-box input[type=text]{border:0;border-bottom:1px solid var(--line);border-radius:0}
+.library-list{list-style:none;margin:0;padding:0;max-height:190px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.library-list button{display:block;width:100%;padding:10px 12px;border-radius:0;background:transparent;color:var(--text);font-size:13px;font-weight:500;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.library-list button:hover,.library-list button:focus-visible{background:var(--panel2);transform:none}
+.library-list button.selected{color:var(--gold);background:var(--panel2)}
 .hint{font-size:11px;color:var(--muted);line-height:1.45;margin-top:10px}
 .viewer{min-height:75vh;height:calc(100vh - 120px);max-height:1000px;overflow:auto;background:linear-gradient(150deg,#0d1727,#0a111e);border:1px solid var(--line);border-radius:18px;padding:16px 42px 34px;scroll-behavior:auto;box-shadow:0 16px 42px #03091655;overscroll-behavior:contain}
 .song-title{font-size:24px;font-weight:800;margin-bottom:4px}.song-meta{color:var(--muted);margin-bottom:22px;font-size:13px}
@@ -168,7 +174,7 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 <div class="controls"><button id="scrollBtn">▶ Rolar</button><button class="secondary" id="topBtn">Voltar ao início</button></div>
 <div class="controls"><button class="secondary" id="slowerBtn">− Mais lento</button><button class="secondary" id="fasterBtn">+ Mais rápido</button></div>
 <label for="librarySelect">Biblioteca de músicas</label>
-<input id="librarySelect" type="text" list="libraryOptions" aria-label="Digitar ou escolher música salva" placeholder="Digite para buscar uma música" autocomplete="off"><datalist id="libraryOptions"></datalist>
+<div class="library-box"><input id="librarySelect" type="text" aria-label="Digitar ou escolher música salva" aria-controls="libraryOptions" placeholder="Digite para buscar uma música" autocomplete="off"><ul class="library-list" id="libraryOptions" aria-label="Lista de músicas"></ul></div>
 <div class="controls"><button class="secondary" id="saveLibraryBtn" type="button">Salvar música atual</button><button class="secondary" id="deleteLibraryBtn" type="button">Excluir da biblioteca</button></div>
 <button class="secondary" id="linkFolderBtn" type="button" style="width:100%;margin-top:8px">Vincular pasta Cifras e sincronizar</button>
 <input id="folderPicker" type="file" webkitdirectory directory multiple hidden>
@@ -400,8 +406,8 @@ async function refreshSongLibrary(selectName=''){
 function renderSongLibraryOptions(selectedKey=''){
  const input=$('librarySelect'),options=$('libraryOptions'),selected=songLibraryCache.find(song=>song.nameKey===selectedKey);
  if(selected)input.value=selected.name;
- const query=normalizeSongName(input.value),visible=songLibraryCache.filter(song=>!query||normalizeSongName(`${song.name} ${song.originalName||''} ${song.fileName||''}`).includes(query));
- options.replaceChildren(...visible.map(song=>new Option(song.name,song.name)));
+ const query=selected?'':normalizeSongName(input.value),visible=songLibraryCache.filter(song=>!query||normalizeSongName(`${song.name} ${song.originalName||''} ${song.fileName||''}`).includes(query));
+ options.replaceChildren(...visible.map(song=>{const item=document.createElement('li'),button=document.createElement('button');button.type='button';button.dataset.nameKey=song.nameKey;button.textContent=song.name;button.classList.toggle('selected',song.name===input.value);item.append(button);return item;}));
  $('libraryHint').textContent=songLibraryCache.length?`${songLibraryCache.length} música(s) na biblioteca.${query?` ${visible.length} resultado(s) enquanto você digita.`:''}`:'Biblioteca vazia. Importe um Word/PDF ou salve uma cifra para ela aparecer aqui.';
 }
 function selectedLibrarySong(){return songLibraryCache.find(song=>song.name===$('librarySelect').value)||null;}
@@ -1053,6 +1059,7 @@ $('lowerKeyBtn').onclick=()=>stepKey(-1);
 $('raiseKeyBtn').onclick=()=>stepKey(1);
 $('librarySelect').addEventListener('input',()=>renderSongLibraryOptions());
 $('librarySelect').addEventListener('change',async()=>{const selected=selectedLibrarySong();if(!selected)return;try{const song=await libraryRequest('readonly','get',selected.nameKey);if($('librarySelect').value!==selected.name)return;if(song){const opened=await loadLibrarySong(song);if(opened&&matchMedia('(max-width: 850px)').matches)$('viewer').scrollIntoView({block:'start'});}else{await refreshSongLibrary();$('status').textContent='Esta música não está mais na biblioteca.';}}catch(error){$('status').textContent='Não foi possível abrir a biblioteca: '+error.message;}});
+$('libraryOptions').addEventListener('click',event=>{const button=event.target.closest('button[data-name-key]');if(!button)return;const song=songLibraryCache.find(item=>item.nameKey===button.dataset.nameKey);if(!song)return;$('librarySelect').value=song.name;for(const option of $('libraryOptions').querySelectorAll('button'))option.classList.toggle('selected',option===button);$('librarySelect').dispatchEvent(new Event('change',{bubbles:true}));});
 $('saveLibraryBtn').onclick=saveCurrentSong;
 $('deleteLibraryBtn').onclick=async()=>{const selected=selectedLibrarySong();if(!selected){$('status').textContent='Digite e escolha uma música para excluir.';return;}const name=selected.name;if(!window.confirm(`Excluir “${name}” da biblioteca deste dispositivo?`))return;try{await libraryRequest('readwrite','delete',selected.nameKey);$('librarySelect').value='';await refreshSongLibrary();$('status').textContent=`“${name}” excluída da biblioteca.`;}catch(error){$('status').textContent='Não foi possível excluir: '+error.message;}};
 $('linkFolderBtn').onclick=connectCifraFolder;
