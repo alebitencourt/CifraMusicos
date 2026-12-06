@@ -973,9 +973,9 @@ function updateScrollButtons(){
 function scrollStep(now){
  if(!scrolling)return;
  if(scrollLastTime===0)scrollLastTime=now;
- const elapsed=Math.min(50,Math.max(0,now-scrollLastTime));scrollLastTime=now;
- // Fine, slow range for following a song: about 0.9 to 14 px per second.
- const v=$('viewer'),pixelsPerSecond=0.75+Number($('speed').value)*0.13;
+ const elapsed=Math.max(0,now-scrollLastTime);scrollLastTime=now;
+ // At the default 22%, scrolling moves at 50 px per second.
+ const v=$('viewer'),pixelsPerSecond=1+Number($('speed').value)*49/22;
  scrollRemainder+=pixelsPerSecond*elapsed/1000;
  const wholePixels=Math.floor(scrollRemainder);
  if(wholePixels>0){v.scrollTop+=wholePixels;scrollRemainder-=wholePixels;}
@@ -1057,7 +1057,7 @@ function setFullscreenUi(active,fallback=false){
 }
 document.addEventListener('fullscreenchange',()=>setFullscreenUi(Boolean(document.fullscreenElement)));
 window.addEventListener('resize',()=>{if(pdfDocument)requestAnimationFrame(resizePdfPages);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&metroTimer)stopMetro();});
+document.addEventListener('visibilitychange',()=>{scrollLastTime=0;if(document.hidden&&metroTimer)stopMetro();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&fallbackFullscreen){e.preventDefault();setFullscreenUi(false);return;}
  if(e.target.isContentEditable||['TEXTAREA','INPUT','SELECT','BUTTON'].includes(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;
