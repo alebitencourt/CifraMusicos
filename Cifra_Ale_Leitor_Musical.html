@@ -802,7 +802,12 @@ function resizePdfPages(){
 }
 
 function fitMobileChordLines(){
- const song=$('rendered'),lines=[...song.children];
+ const song=$('rendered');
+ for(const line of [...song.children]){
+  if(line.classList.contains('mobile-fragment'))line.remove();
+  else line.style.display='';
+ }
+ const lines=[...song.children];
  for(const line of lines){
   line.style.fontSize='';
   line.style.whiteSpace='';
@@ -822,7 +827,80 @@ function fitMobileChordLines(){
  const fontSize=parseFloat(getComputedStyle(song).fontSize),available=Math.max(1,song.clientWidth-2);
  for(const group of groups)for(const line of group){line.style.whiteSpace='pre';line.style.width='max-content';}
  const sizes=groups.map(group=>Math.min(fontSize,fontSize*available/Math.max(...group.map(line=>line.scrollWidth),1)));
- groups.forEach((group,index)=>group.forEach(line=>{line.style.width='';line.style.fontSize=`${sizes[index]}px`;}));
+ const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+ context.font=`${fontSize}px ${getComputedStyle(song).fontFamily}`;
+ const columns=Math.max(1,Math.floor(available/context.measureText('M').width));
+ groups.forEach((group,index)=>{
+  for(const line of group)line.style.width='';
+  if(sizes[index]>=12){for(const line of group)line.style.fontSize=`${sizes[index]}px`;return;}
+  if(!splitMobileChordLines(group,columns))for(const line of group)line.style.fontSize=`${sizes[index]}px`;
+ });
+}
+
+function splitMobileChordLines(group,columns){
+ const describe=line=>{
+  const text=line.textContent,offsets=[0],chars=[];
+  for(let offset=0;offset<text.length;offset++){
+   const count=text[offset]==='\t'?4-chars.length%4:1;
+   for(let i=0;i<count;i++){chars.push(text[offset]==='\t'?' ':text[offset]);offsets.push(i===count-1?offset+1:null);}
+  }
+  const chords=[...line.querySelectorAll('.chord')].map(chord=>{
+   const range=document.createRange();range.selectNodeContents(line);range.setEndBefore(chord);
+   const start=range.toString().length;return [start,start+chord.textContent.length];
+  });
+  return {line,text,offsets,chars,chords};
+ };
+ const items=group.map(describe),length=Math.max(...items.map(item=>item.chars.length));
+ const hasTabs=items.some(item=>item.text.includes('\t'));
+ const offsetAt=(item,column)=>column>=item.chars.length?item.text.length:item.offsets[column];
+ const canSplit=(item,column,wordBoundary)=>{
+  if(column>=item.chars.length)return true;
+  const offset=offsetAt(item,column);
+  if(offset===null||item.chords.some(([start,end])=>offset>start&&offset<end))return false;
+  return !wordBoundary||!(/\S/.test(item.chars[column-1]||'')&&/\S/.test(item.chars[column]||''));
+ };
+ const fragment=(item,start,end)=>{
+  const from=offsetAt(item,start),to=offsetAt(item,end);
+  if(from===to||!item.text.slice(from,to).trim())return null;
+  const walker=document.createTreeWalker(item.line,NodeFilter.SHOW_TEXT),nodes=[];
+  while(walker.nextNode())nodes.push(walker.currentNode);
+  const locate=offset=>{
+   let remaining=offset;
+   for(const node of nodes){if(remaining<=node.length)return [node,remaining];remaining-=node.length;}
+   return [item.line,item.line.childNodes.length];
+  };
+  const range=document.createRange(),[startNode,startOffset]=locate(from),[endNode,endOffset]=locate(to);
+  range.setStart(startNode,startOffset);range.setEnd(endNode,endOffset);
+  const line=item.line.cloneNode(false);
+  line.classList.add('mobile-fragment');line.style.display='';line.style.fontSize='';line.style.whiteSpace='pre';
+  line.dataset.lineOffset=String(from);line.appendChild(range.cloneContents());
+  for(const chord of line.querySelectorAll('.chord'))if(!chord.textContent)chord.remove();
+  return line;
+ };
+ const segments=[];
+ let start=0;
+ while(start<length){
+  let end=Math.min(start+columns,length);
+  if(end<length){
+   let candidate=end;
+   // Keep tab stops aligned when a continuation starts on a new visual line.
+   const valid=(column,wordBoundary)=>(!hasTabs||column%4===0)&&items.every(item=>canSplit(item,column,wordBoundary));
+   while(candidate>start&&!valid(candidate,true))candidate--;
+   if(candidate===start){candidate=end;while(candidate>start&&!valid(candidate,false))candidate--;}
+   if(candidate===start)return false;
+   end=candidate;
+  }
+  segments.push([start,end]);start=end;
+ }
+ let anchor=group[group.length-1];
+ for(const [start,end] of segments){
+  for(const item of items){
+   const line=fragment(item,start,end);
+   if(line){anchor.after(line);anchor=line;}
+  }
+ }
+ for(const line of group)line.style.display='none';
+ return true;
 }
 
 function render(){
@@ -922,7 +1000,7 @@ function placeChordOnLine(lineElement,clientX,clientY){
  const lineIndex=Number(lineElement.dataset.lineIndex),rawLines=$('source').value.split(/\r?\n/),preparedLines=rawLines.map(cleanLine);
  const fromKey=detectOriginalKey(preparedLines),toKey=$('toKey').value;
  const mapped=mappedTransposeLine(preparedLines[lineIndex],fromKey,toKey),displayLine=mapped.text;
- const offset=Math.max(0,Math.min(displayLine.length,caretOffsetInLine(lineElement,clientX,clientY)));
+ const offset=Math.max(0,Math.min(displayLine.length,Number(lineElement.dataset.lineOffset||0)+caretOffsetInLine(lineElement,clientX,clientY)));
  const before=displayLine.slice(0,offset),after=displayLine.slice(offset);
  const leftGap=before&&!/\s$/.test(before)?' ':'',rightGap=after&&!/^\s/.test(after)?' ':'';
  let sourceChord=value;
