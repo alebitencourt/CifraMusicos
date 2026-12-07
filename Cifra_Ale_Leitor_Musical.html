@@ -194,9 +194,9 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 <button class="secondary" id="linkFolderBtn" type="button" style="width:100%;margin-top:8px">Vincular pasta Cifras e sincronizar</button>
 <input id="folderPicker" type="file" webkitdirectory directory multiple hidden>
 <div class="hint" id="libraryHint">Biblioteca local deste dispositivo. Arquivos importados são acumulados; a pasta vinculada é sincronizada quando o leitor está aberto.</div>
-<label>Carregar cifra do Word ou PDF</label>
-<input id="wordFile" type="file" accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" style="width:100%;color:var(--muted);font-size:12px">
-<div class="hint" style="margin-top:5px">Arquivos Word antigos (.doc) são extraídos como texto; confira o alinhamento. PDFs abrem como página original para preservar a diagramação, inclusive quando são digitalizados.</div>
+<label>Carregar cifra do Word, PDF ou texto</label>
+<input id="wordFile" type="file" accept=".doc,.docx,.pdf,.txt,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" style="width:100%;color:var(--muted);font-size:12px">
+<div class="hint" style="margin-top:5px">Arquivos Word antigos (.doc) são extraídos como texto; confira o alinhamento. PDFs abrem como página original para preservar a diagramação, inclusive quando são digitalizados. Arquivos .txt abrem diretamente no leitor.</div>
 <button class="secondary" id="pdfViewBtn" type="button" hidden style="width:100%;margin-top:10px">Ver texto extraído (cores do leitor)</button>
 <label>Texto da música (também pode colar aqui)</label>
 <textarea id="source" spellcheck="false" placeholder="Carregue um arquivo Word ou cole o conteúdo da música aqui."></textarea>
@@ -406,7 +406,7 @@ async function librarySetting(method,value){
   const req=method==='get'?store.get(value):store.put(value);req.onsuccess=()=>{result=req.result;};req.onerror=()=>reject(req.error||new Error('Falha nas configurações da biblioteca.'));
  });
 }
-function normalizeSongName(name){return String(name||'').replace(/\.(docx|doc|pdf)$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');}
+function normalizeSongName(name){return String(name||'').replace(/\.(docx|doc|pdf|txt)$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');}
 function isExcludedLibraryFile(name,path=''){
  const normalized=normalizeSongName(name);
  return /^(?:\._|~\$)/.test(String(name||''))||/(^|\/)__MACOSX(\/|$)/i.test(path)||
@@ -436,21 +436,22 @@ async function storeSong({name,sourceText,blob=null,fileName='',fileType='',repl
  await libraryRequest('readwrite','put',entry);await refreshSongLibrary(nameKey);return {saved:entry};
 }
 async function importMusicFile(file){
- const isPdf=/\.pdf$/i.test(file.name),isLegacyDoc=/\.doc$/i.test(file.name),name=file.name.replace(/\.(docx|doc|pdf)$/i,'').trim()||'Minha música',nameKey=normalizeSongName(name);
+ const isPdf=/\.pdf$/i.test(file.name),isLegacyDoc=/\.doc$/i.test(file.name),isText=/\.txt$/i.test(file.name),name=file.name.replace(/\.(docx|doc|pdf|txt)$/i,'').trim()||'Minha música',nameKey=normalizeSongName(name);
  let replace=false,skipSave=false;
  try{
   const allSongs=await libraryRequest('readonly','getAll'),matches=allSongs.filter(song=>normalizeSongName(song.originalName||song.name)===nameKey),existing=matches.find(song=>song.nameKey===nameKey)||matches[0];
   if(existing){replace=window.confirm(`Já existe ${matches.length>1?`${matches.length} versão(ões) de `:''}“${name}” na biblioteca.\n\nOK: substituir a versão principal.\nCancelar: carregar esta música sem alterar as já salvas.`);skipSave=!replace;}
  }catch(error){$('libraryHint').textContent='Aviso: não consegui consultar duplicatas ('+error.message+').';skipSave=true;}
- $('status').textContent=isPdf?'Lendo o PDF e reconstruindo o alinhamento...':'Lendo o documento Word...';
+ $('status').textContent=isPdf?'Lendo o PDF e reconstruindo o alinhamento...':isText?'Lendo o arquivo de texto...':'Lendo o documento Word...';
  try{
   await disposePdfViewer();let text='',scannedPdf=false;
   if(isPdf){try{text=await extractPdfText(file);}catch(error){if(/não contém texto selecionável/i.test(error.message))scannedPdf=true;else throw error;}}
+  else if(isText)text=new TextDecoder('utf-8').decode(await readFileAsArrayBuffer(file));
   else text=await extractWordText(file);
-  sourceFromPdf=isPdf;currentFileBlob=file.slice(0,file.size,file.type);currentFileName=file.name;currentFileType=isPdf?'pdf':isLegacyDoc?'doc':'docx';
+  sourceFromPdf=isPdf;currentFileBlob=file.slice(0,file.size,file.type);currentFileName=file.name;currentFileType=isPdf?'pdf':isLegacyDoc?'doc':isText?'txt':'docx';
   $('toKey').value='';$('source').value=text;$('songName').value=name;render();
   if(isPdf){await showPdfOriginal(file,!scannedPdf);if(!scannedPdf)showPdfTextView();}
-  $('status').textContent=isPdf?(scannedPdf?'PDF digitalizado aberto no original; OCR é necessário para leitura escura.':'PDF convertido para a leitura escura. Use “Ver PDF original” para conferir a página de origem.'):'Word carregado! Confira a disposição e o alinhamento da cifra no leitor.';
+  $('status').textContent=isPdf?(scannedPdf?'PDF digitalizado aberto no original; OCR é necessário para leitura escura.':'PDF convertido para a leitura escura. Use “Ver PDF original” para conferir a página de origem.'):isText?'Arquivo de texto carregado! Confira a disposição e o alinhamento da cifra no leitor.':'Word carregado! Confira a disposição e o alinhamento da cifra no leitor.';
   if(!skipSave){try{await storeSong({name,sourceText:text,blob:currentFileBlob,fileName:file.name,fileType:currentFileType,replace});$('status').textContent+=` Música salva na biblioteca${replace?' (versão substituída)':''}.`;}catch(error){$('libraryHint').textContent='A música foi aberta, mas não pôde ser salva: '+error.message;}}
   else $('libraryHint').textContent='A cópia existente foi mantida; a nova versão foi aberta sem substituir a biblioteca.';
   persist();
@@ -481,19 +482,21 @@ async function walkCifraFolder(directory,prefix=''){
  for await(const [name,handle] of directory.entries()){
   const relativePath=prefix?`${prefix}/${name}`:name;
   if(handle.kind==='directory')files.push(...await walkCifraFolder(handle,relativePath));
-  else if(/\.(pdf|docx|doc)$/i.test(name))files.push({file:await handle.getFile(),relativePath});
+  else if(/\.(pdf|docx|doc|txt)$/i.test(name))files.push({file:await handle.getFile(),relativePath});
  }
  return files;
 }
 async function importFolderFiles(entries,folderName='Cifras'){
  if(folderSyncRunning)return;
- const supported=entries.filter(item=>/\.(pdf|docx|doc)$/i.test(item.file.name));
- if(!supported.length){$('libraryHint').textContent='Não encontrei arquivos PDF, DOCX ou DOC nessa pasta.';return;}
+ const candidates=entries.filter(item=>/\.(pdf|docx|doc|txt)$/i.test(item.file.name));
+ const supported=candidates.filter(item=>!isExcludedLibraryFile(item.file.name,item.relativePath));
+ const excluded=candidates.length-supported.length;
+ if(!supported.length){$('libraryHint').textContent=excluded?`Nenhuma cifra encontrada; ${excluded} documento(s) ignorado(s) pelo filtro de nomes.`:'Não encontrei arquivos PDF, DOCX, DOC ou TXT nessa pasta.';return;}
  folderSyncRunning=true;
  try{
   supported.sort((a,b)=>a.relativePath.localeCompare(b.relativePath,'pt-BR'));
   const groups=new Map();
-  for(const item of supported){const base=item.file.name.replace(/\.(pdf|docx|doc)$/i,'').trim()||'Música sem título',key=normalizeSongName(base);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({...item,base,key});}
+  for(const item of supported){const base=item.file.name.replace(/\.(pdf|docx|doc|txt)$/i,'').trim()||'Música sem título',key=normalizeSongName(base);if(!groups.has(key))groups.set(key,[]);groups.get(key).push({...item,base,key});}
   const duplicateGroups=[...groups.values()].filter(group=>group.length>1).length;
   const existingSongs=await libraryRequest('readonly','getAll'),existingByKey=new Map(existingSongs.map(song=>[song.nameKey,song])),existingByPath=new Map(existingSongs.filter(song=>song.sourcePath).map(song=>[song.sourcePath,song]));
   let imported=0,updated=0,unchanged=0,failed=0,index=0;
@@ -506,7 +509,7 @@ async function importFolderFiles(entries,folderName='Cifras'){
    let displayName=previous?previous.name:group.length>1?`${item.base} — ${parent}`:item.base;
    let nameKey=previous?previous.nameKey:normalizeSongName(displayName),existing=existingByKey.get(nameKey);
    if(existing&&existing.sourcePath===sourcePath&&existing.signature===signature){unchanged++;if(index%8===0){$('libraryHint').textContent=`Sincronizando ${index}/${total}: ${displayName}`;await new Promise(requestAnimationFrame);}continue;}
-   if(existing&&existing.sourcePath!==sourcePath){displayName=`${displayName} — ${isPdf?'PDF':'Word'}`;nameKey=normalizeSongName(displayName);existing=existingByKey.get(nameKey);}
+   if(existing&&existing.sourcePath!==sourcePath){displayName=`${displayName} — ${isPdf?'PDF':/\.txt$/i.test(file.name)?'Texto':'Word'}`;nameKey=normalizeSongName(displayName);existing=existingByKey.get(nameKey);}
    let suffix=2,baseDisplayName=displayName;
    while(existing&&existing.sourcePath!==sourcePath){displayName=`${baseDisplayName} (${suffix++})`;nameKey=normalizeSongName(displayName);existing=existingByKey.get(nameKey);}
    $('libraryHint').textContent=`Lendo ${index}/${total}: ${displayName}`;
@@ -514,15 +517,16 @@ async function importFolderFiles(entries,folderName='Cifras'){
    let text='';
    try{
     if(isPdf){try{text=await extractPdfText(file);}catch(error){if(!/não contém texto selecionável/i.test(error.message))throw error;}}
+    else if(/\.txt$/i.test(file.name))text=new TextDecoder('utf-8').decode(await readFileAsArrayBuffer(file));
     else text=await extractWordText(file);
-    const isLegacyDoc=/\.doc$/i.test(file.name);
-    const record={nameKey,name:displayName,originalName:item.base,sourceText:text,fileBlob:isPdf?file.slice(0,file.size,'application/pdf'):null,fileName:file.name,fileType:isPdf?'pdf':isLegacyDoc?'doc':'docx',sourcePath,signature,bpm:'70',beats:'4',updatedAt:Date.now()};
+    const isLegacyDoc=/\.doc$/i.test(file.name),isText=/\.txt$/i.test(file.name);
+    const record={nameKey,name:displayName,originalName:item.base,sourceText:text,fileBlob:isPdf?file.slice(0,file.size,'application/pdf'):null,fileName:file.name,fileType:isPdf?'pdf':isLegacyDoc?'doc':isText?'txt':'docx',sourcePath,signature,bpm:'70',beats:'4',updatedAt:Date.now()};
     await libraryRequest('readwrite','put',record);existingByKey.set(nameKey,record);if(existing)updated++;else imported++;
    }catch(error){failed++;}
   }
   await refreshSongLibrary();
   const duplicateText=duplicateGroups?` Encontrei ${duplicateGroups} grupos com nomes repetidos; mantive as versões com o caminho da subpasta no nome.`:'';
-  $('libraryHint').textContent=`Pasta ${folderName}: ${imported} nova(s), ${updated} atualizada(s), ${unchanged} sem alteração, ${failed} falha(s).${duplicateText}`;
+  $('libraryHint').textContent=`Pasta ${folderName}: ${imported} nova(s), ${updated} atualizada(s), ${unchanged} sem alteração, ${failed} falha(s).${excluded?` ${excluded} documento(s) ignorado(s) pelo filtro de nomes.`:''}${duplicateText}`;
   $('status').textContent=`Sincronização concluída: ${imported+updated+unchanged} de ${total} cifra(s) processadas.`;
  }catch(error){$('libraryHint').textContent='A sincronização da pasta falhou: '+error.message;}
  finally{folderSyncRunning=false;}
@@ -583,8 +587,8 @@ async function preloadWebsiteLibrary(){
   if(!response.ok)throw new Error(`GitHub respondeu HTTP ${response.status}.`);
   const tree=await response.json();
   if(tree.truncated||!Array.isArray(tree.tree))throw new Error('A lista de arquivos do GitHub está incompleta.');
-  const files=tree.tree.filter(item=>item.type==='blob'&&typeof item.path==='string'&&typeof item.sha==='string'&&item.path.startsWith('Cifras/')&&/\.(docx|doc)$/i.test(item.path)&&!isExcludedLibraryFile(item.path.split('/').pop(),item.path));
-  if(!files.length){$('libraryHint').textContent='Nenhum arquivo Word encontrado na pasta Cifras do site.';return;}
+  const files=tree.tree.filter(item=>item.type==='blob'&&typeof item.path==='string'&&typeof item.sha==='string'&&item.path.startsWith('Cifras/')&&!item.path.slice('Cifras/'.length).includes('/')&&/\.(docx|doc|pdf|txt)$/i.test(item.path)&&!isExcludedLibraryFile(item.path.split('/').pop(),item.path));
+  if(!files.length){$('libraryHint').textContent='Nenhuma cifra compatível encontrada na pasta Cifras do site.';return;}
   const saved=await librarySetting('get','websiteCifraVersions'),versions=new Map(saved?.versions||[]);
   const pending=files.filter(item=>versions.get(item.path)!==item.sha);
   if(!pending.length)return;
@@ -596,7 +600,8 @@ async function preloadWebsiteLibrary(){
     const fileResponse=await fetch(url,{cache:'no-store'});
     if(!fileResponse.ok)throw new Error(`HTTP ${fileResponse.status}`);
     const blob=await fileResponse.blob(),name=relativePath.split('/').pop();
-    entries.push({file:new File([blob],name,{type:/\.doc$/i.test(name)?'application/msword':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',lastModified:0}),relativePath,sourcePath:`site-bundle/${item.path}`,signature:item.sha});
+    const type=/\.pdf$/i.test(name)?'application/pdf':/\.doc$/i.test(name)?'application/msword':/\.txt$/i.test(name)?'text/plain;charset=utf-8':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    entries.push({file:new File([blob],name,{type,lastModified:0}),relativePath,sourcePath:`site-bundle/${item.path}`,signature:item.sha});
    }catch(error){failed++;console.error(`Não foi possível baixar ${item.path}:`,error);}
   }
   if(entries.length){
