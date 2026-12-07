@@ -1,4 +1,4 @@
-const CACHE_NAME = "cifra-ale-leitor-v12";
+const CACHE_NAME = "cifra-ale-leitor-v13";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,7 +6,8 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   "./assets/cifra-ale-app-icon.png",
   "./assets/logo-cifra-ale-mark.png",
-  "./assets/pdf-offline.js"
+  "./assets/pdf-offline.js",
+  "./assets/doc-legacy.js"
 ];
 
 self.addEventListener("install", (event) => {
