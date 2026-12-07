@@ -229,6 +229,7 @@ let fallbackFullscreen=false;
 const NOTE_PITCH={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
 const SHARP_NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FLAT_NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const CHORD_TOKEN='[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?(?:\\d+M?)?(?:/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?(?:\\d+M?)?)?';
 const sample=`Se Eu Não Te Ouvir — Sarah Farias
 70 BPM
 
@@ -294,12 +295,11 @@ $('source').value=sample;
 function cleanLine(line){
   // Remove contagens rítmicas pontuadas e números antes de acordes, com ou sem espaço.
   if(/\b\d+(?:\.\d+){1,}\b/.test(line))line=line.replace(/\b\d+(?:\.\d+){1,}\b/g,' ');
-  const chord='[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\\d*)?(?:/[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\\d*)?)?';
-  line=line.replace(new RegExp('(^|\\s)\\d+\\s*(?='+chord+'(?=$|[\\s),;:—–-]))','g'),'$1');
+  line=line.replace(new RegExp('(^|\\s)\\d+\\s*(?='+CHORD_TOKEN+'(?=$|[\\s),;:—–-]))','g'),'$1');
   return line;
 }
 function transposeChord(chord,semitones,preferFlats){
- const match=chord.match(/^([A-G](?:#|b)?)(?:(maj|min|m|sus|dim|aug|add)?(\d*))?(?:\/([A-G](?:#|b)?)(?:(maj|min|m|sus|dim|aug|add)?(\d*))?)?$/);
+ const match=chord.match(/^([A-G](?:#|b)?)(maj|min|m|sus|dim|aug|add)?(\d+M?)?(?:\/([A-G](?:#|b)?)(maj|min|m|sus|dim|aug|add)?(\d+M?)?)?$/);
  if(!match||!(match[1] in NOTE_PITCH))return chord;
  const notes=preferFlats?FLAT_NOTES:SHARP_NOTES,move=root=>notes[(NOTE_PITCH[root]+semitones+120)%12];
  return move(match[1])+(match[2]||'')+(match[3]||'')+(match[4]?'/'+move(match[4])+(match[5]||'')+(match[6]||''):'');
@@ -307,13 +307,13 @@ function transposeChord(chord,semitones,preferFlats){
 function isBareNoteAtStartOfLyric(line,index,chord){
  if(chord.length!==1||index!==line.search(/\S/))return false;
  const tail=line.slice(index+chord.length);
- const followingChord=/^\s*[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?(?=$|[\s),;:—–-])/;
+ const followingChord=new RegExp('^\\s*'+CHORD_TOKEN+'(?=$|[\\s),;:—–-])');
  if(followingChord.test(tail))return false;
  if(/^\s*(?:[—–-])/.test(tail)||/^(?:\t| {2,})/.test(tail))return false;
  return /^\s+[A-Za-zÀ-ÿ]/.test(tail);
 }
 function detectOriginalKey(lines){
- const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ const pattern=new RegExp(CHORD_TOKEN,'g');
  for(const line of lines){
   const trimmed=line.trim();if(!trimmed||/^\[.*\]$/.test(trimmed))continue;
   const chords=[];let match;
@@ -335,7 +335,7 @@ function detectOriginalKey(lines){
 function transposeLine(line,from,to){
  if(!from||!to||!(from in NOTE_PITCH)||!(to in NOTE_PITCH)||NOTE_PITCH[from]===NOTE_PITCH[to])return line;
  const semitones=(NOTE_PITCH[to]-NOTE_PITCH[from]+12)%12,preferFlats=to.includes('b');
- const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ const pattern=new RegExp(CHORD_TOKEN,'g');
  return line.replace(pattern,(chord,index,whole)=>{
    const before=whole.slice(Math.max(0,index-1),index),after=whole.slice(index+chord.length,index+chord.length+1);
    if(/[A-Za-zÀ-ÿ]/.test(before)||/[A-Za-zÀ-ÿ]/.test(after))return chord;
@@ -347,7 +347,7 @@ function transposeLine(line,from,to){
 function replaceChordInSource(lineIndex,chordIndex,replacement){
  const rawLines=$('source').value.split(/\r?\n/);
  if(lineIndex<0||lineIndex>=rawLines.length)return false;
- const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ const pattern=new RegExp(CHORD_TOKEN,'g');
  const line=rawLines[lineIndex];
  let validIndex=0,match;
  while((match=pattern.exec(line))!==null){
@@ -797,6 +797,30 @@ function resizePdfPages(){
  }
 }
 
+function fitMobileChordLines(){
+ const song=$('rendered'),lines=[...song.children];
+ for(const line of lines){
+  line.style.fontSize='';
+  line.style.whiteSpace='';
+  line.style.width='';
+ }
+ if(!matchMedia('(max-width: 480px)').matches||song.hidden||!song.clientWidth)return;
+ const isChordLine=line=>line?.classList.contains('lyric')&&line.querySelector('.chord')&&
+  [...line.childNodes].every(node=>node.nodeType===Node.TEXT_NODE?!node.textContent.trim():node.classList.contains('chord'));
+ const groups=[];
+ for(let index=0;index<lines.length;index++){
+  const line=lines[index];
+  if(!isChordLine(line))continue;
+  const group=[line],next=lines[index+1];
+  if(next?.classList.contains('lyric')&&!isChordLine(next)){group.push(next);index++;}
+  groups.push(group);
+ }
+ const fontSize=parseFloat(getComputedStyle(song).fontSize),available=Math.max(1,song.clientWidth-2);
+ for(const group of groups)for(const line of group){line.style.whiteSpace='pre';line.style.width='max-content';}
+ const sizes=groups.map(group=>Math.min(fontSize,fontSize*available/Math.max(...group.map(line=>line.scrollWidth),1)));
+ groups.forEach((group,index)=>group.forEach(line=>{line.style.width='';line.style.fontSize=`${sizes[index]}px`;}));
+}
+
 function render(){
  const raw=$('source').value;
  const preparedLines=raw.split(/\r?\n/).map(cleanLine);
@@ -815,7 +839,7 @@ function render(){
    else if(/^\[.*\]$/.test(line.trim())){div.className='section';div.textContent=line.replace(/[\[\]]/g,'');}
    else{
      div.className=/^(solo|baixo|bateria|teclado|violão|violao|guitarra|parado|aqui|cres|abriu|só o|so o|piano)/i.test(line.trim())?'cue':'lyric';
-     const chordPattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+     const chordPattern=new RegExp(CHORD_TOKEN,'g');
      let last=0,match;
      while((match=chordPattern.exec(line))!==null){
        const before=line.slice(Math.max(0,match.index-1),match.index);
@@ -839,10 +863,11 @@ function render(){
    }
    $('rendered').appendChild(div);
  });
+ fitMobileChordLines();
  $('status').textContent='Leitor atualizado. Marcações numéricas removidas.';persist();
 }
 function validChord(value){
- return /^[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?(?:\/[A-G](?:#|b)?(?:(?:maj|min|m|sus|dim|aug|add)?\d*)?)?$/.test(value);
+ return new RegExp('^'+CHORD_TOKEN+'$').test(value);
 }
 function caretOffsetInLine(lineElement,clientX,clientY){
  const rangePoint=document.caretRangeFromPoint?document.caretRangeFromPoint(clientX,clientY):document.caretPositionFromPoint?document.caretPositionFromPoint(clientX,clientY):null;
@@ -859,7 +884,7 @@ function mappedTransposeLine(line,from,to){
    return {text:line,boundaries:Array.from({length:line.length+1},(_,index)=>index)};
  }
  const semitones=(NOTE_PITCH[to]-NOTE_PITCH[from]+12)%12,preferFlats=to.includes('b');
- const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ const pattern=new RegExp(CHORD_TOKEN,'g');
  let text='',boundaries=[0],last=0,match;
  const appendPlain=(start,end)=>{
    for(let index=start;index<end;index++){text+=line[index];boundaries.push(index+1);}
@@ -1004,7 +1029,7 @@ function removeChordFromSource(lineIndex,chordIndex){
  const rawLines=$('source').value.split(/\r?\n/);
  if(lineIndex<0||lineIndex>=rawLines.length)return false;
  const line=rawLines[lineIndex];
- const pattern=/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*(?:\/[A-G](?:#|b)?(?:maj|min|m|sus|dim|aug|add)?\d*)?/g;
+ const pattern=new RegExp(CHORD_TOKEN,'g');
  let validIndex=0,match;
  while((match=pattern.exec(line))!==null){
    const before=line.slice(Math.max(0,match.index-1),match.index);
@@ -1145,7 +1170,7 @@ function setFullscreenUi(active,fallback=false){
  $('fullBtn').textContent=active?'Sair da tela cheia':'Tela cheia';
  $('fullBtn').setAttribute('aria-pressed',String(active));
  if(pdfDocument)requestAnimationFrame(resizePdfPages);
- requestAnimationFrame(()=>{$('viewer').scrollTop=0;});
+ requestAnimationFrame(()=>{fitMobileChordLines();$('viewer').scrollTop=0;});
 }
 function pinchGeometry(touches){
  const a=touches[0],b=touches[1];
@@ -1172,7 +1197,7 @@ $('viewer').addEventListener('touchmove',event=>{
 for(const name of ['touchend','touchcancel'])$('viewer').addEventListener(name,event=>{if(event.touches.length<2)pinchState=null;});
 for(const name of ['gesturestart','gesturechange','gestureend'])$('viewer').addEventListener(name,event=>{if(document.body.classList.contains('iphone-pinch-zoom')&&event.cancelable)event.preventDefault();},{passive:false});
 document.addEventListener('fullscreenchange',()=>setFullscreenUi(Boolean(document.fullscreenElement)));
-window.addEventListener('resize',()=>{if($('readingContent').style.zoom)setReadingWidth();if(pdfDocument)requestAnimationFrame(resizePdfPages);});
+window.addEventListener('resize',()=>{if($('readingContent').style.zoom)setReadingWidth();requestAnimationFrame(fitMobileChordLines);if(pdfDocument)requestAnimationFrame(resizePdfPages);});
 document.addEventListener('visibilitychange',()=>{scrollLastTime=0;if(document.hidden&&metroTimer)stopMetro();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&fallbackFullscreen){e.preventDefault();setFullscreenUi(false);return;}
