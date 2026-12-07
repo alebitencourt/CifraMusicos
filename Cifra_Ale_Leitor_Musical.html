@@ -815,7 +815,7 @@ function fitMobileChordLines(){
  }
  if(!matchMedia('(max-width: 480px)').matches||song.hidden||!song.clientWidth)return;
  const isChordLine=line=>line?.classList.contains('lyric')&&line.querySelector('.chord')&&
-  [...line.childNodes].every(node=>node.nodeType===Node.TEXT_NODE?!node.textContent.trim():node.classList.contains('chord'));
+  [...line.childNodes].every(node=>node.nodeType===Node.TEXT_NODE?/^[\s|(){}\[\].,:;–—-]*$/.test(node.textContent):node.classList.contains('chord'));
  const groups=[];
  for(let index=0;index<lines.length;index++){
   const line=lines[index];
@@ -859,6 +859,17 @@ function splitMobileChordLines(group,columns){
   if(offset===null||item.chords.some(([start,end])=>offset>start&&offset<end))return false;
   return !wordBoundary||!(/\S/.test(item.chars[column-1]||'')&&/\S/.test(item.chars[column]||''));
  };
+ const chordsStayWithLyrics=column=>{
+  const lyric=items.find(item=>!item.chords.length);
+  if(!lyric)return true;
+  return items.filter(item=>item.chords.length).every(item=>item.chords.every(([start])=>{
+   let wordStart=start;
+   while(wordStart<lyric.chars.length&&!/\S/.test(lyric.chars[wordStart]))wordStart++;
+   if(wordStart>=lyric.chars.length)return true;
+   while(wordStart>0&&/\S/.test(lyric.chars[wordStart-1]))wordStart--;
+   return (start<column)===(wordStart<column);
+  }));
+ };
  const fragment=(item,start,end)=>{
   const from=offsetAt(item,start),to=offsetAt(item,end);
   if(from===to||!item.text.slice(from,to).trim())return null;
@@ -884,7 +895,7 @@ function splitMobileChordLines(group,columns){
   if(end<length){
    let candidate=end;
    // Keep tab stops aligned when a continuation starts on a new visual line.
-   const valid=(column,wordBoundary)=>(!hasTabs||column%4===0)&&items.every(item=>canSplit(item,column,wordBoundary));
+   const valid=(column,wordBoundary)=>(!hasTabs||column%4===0)&&items.every(item=>canSplit(item,column,wordBoundary))&&chordsStayWithLyrics(column);
    while(candidate>start&&!valid(candidate,true))candidate--;
    if(candidate===start){candidate=end;while(candidate>start&&!valid(candidate,false))candidate--;}
    if(candidate===start)return false;
