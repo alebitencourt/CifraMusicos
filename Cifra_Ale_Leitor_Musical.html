@@ -90,9 +90,11 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .fullscreen main{display:block;max-width:1100px;padding:16px}
 .fullscreen #settings{display:none}
 .fullscreen .viewer{height:calc(100vh - 82px);max-height:none;font-size:26px;margin:0 auto;padding:42px 64px}
-.iphone-pinch-zoom .viewer{touch-action:pan-x pan-y}
+.fullscreen .chord-insert-toggle,.fullscreen .chord-inserter{display:none}
 .full-scroll-control{display:none}
-.fullscreen .full-scroll-control{display:inline-flex;position:fixed;right:24px;bottom:24px;z-index:10;box-shadow:0 8px 28px #0008}
+.fullscreen .full-scroll-control{display:flex;align-items:center;gap:6px;position:fixed;right:24px;bottom:24px;z-index:10}
+.full-scroll-control button{box-shadow:0 8px 28px #0008}
+.full-scroll-speed{min-width:38px;text-align:center;font-size:12px;font-weight:700}
 .top-actions{display:flex;gap:8px;align-items:center}
 .status{font-size:12px;color:var(--muted);margin-top:8px}
 @media(max-width:850px){header{padding-left:12px;padding-right:12px}.brand{margin-left:0}main{grid-template-columns:1fr;padding:12px;gap:12px}.viewer{height:58vh;min-height:360px;padding:16px 20px 24px}.panel{padding:15px}.top-actions .hide-mobile{display:none}}
@@ -170,7 +172,7 @@ button.active{background:linear-gradient(135deg,#86ecc4,#54c99d);color:#082117}
 </head>
 <body>
 <header><div class="brand"><img class="brand-logo" src="assets/logo-cifra-ale-mark.png" alt="Cifra Alê"><div class="brand-copy"><strong>Cifra Alê</strong><small>LEITOR MUSICAL</small></div></div><div class="top-actions"><button class="secondary" id="fullBtn" type="button">Tela cheia</button></div></header>
-<button class="full-scroll-control" id="fullScrollBtn" type="button">▶ Rolar</button>
+<div class="full-scroll-control" role="group" aria-label="Controles da rolagem"><button class="secondary" id="fullSlowerBtn" type="button" aria-label="Diminuir velocidade da rolagem">−</button><span class="full-scroll-speed" id="fullSpeedVal" aria-live="polite">22%</span><button class="secondary" id="fullFasterBtn" type="button" aria-label="Aumentar velocidade da rolagem">+</button><button id="fullScrollBtn" type="button">▶ Rolar</button></div>
 <nav class="mobile-dock" aria-label="Controles rápidos"><button class="secondary" id="mobileMetroBtn" type="button">▶ Metrônomo</button><button class="secondary" id="mobileScrollBtn" type="button">▶ Rolar</button><button class="secondary" id="mobileSettingsBtn" type="button">Ajustes</button></nav>
 <main id="app">
 <aside class="panel" id="settings">
@@ -815,7 +817,7 @@ function fitMobileChordLines(){
  }
  if(!matchMedia('(max-width: 480px)').matches||song.hidden||!song.clientWidth)return;
  const isChordLine=line=>line?.classList.contains('lyric')&&line.querySelector('.chord')&&
-  [...line.childNodes].every(node=>node.nodeType===Node.TEXT_NODE?!node.textContent.trim():node.classList.contains('chord'));
+  [...line.childNodes].every(node=>node.nodeType===Node.TEXT_NODE?/^[\s|(){}\[\].,:;–—-]*$/.test(node.textContent):node.classList.contains('chord'));
  const groups=[];
  for(let index=0;index<lines.length;index++){
   const line=lines[index];
@@ -859,6 +861,17 @@ function splitMobileChordLines(group,columns){
   if(offset===null||item.chords.some(([start,end])=>offset>start&&offset<end))return false;
   return !wordBoundary||!(/\S/.test(item.chars[column-1]||'')&&/\S/.test(item.chars[column]||''));
  };
+ const chordsStayWithLyrics=column=>{
+  const lyric=items.find(item=>!item.chords.length);
+  if(!lyric)return true;
+  return items.filter(item=>item.chords.length).every(item=>item.chords.every(([start])=>{
+   let wordStart=start;
+   while(wordStart<lyric.chars.length&&!/\S/.test(lyric.chars[wordStart]))wordStart++;
+   if(wordStart>=lyric.chars.length)return true;
+   while(wordStart>0&&/\S/.test(lyric.chars[wordStart-1]))wordStart--;
+   return (start<column)===(wordStart<column);
+  }));
+ };
  const fragment=(item,start,end)=>{
   const from=offsetAt(item,start),to=offsetAt(item,end);
   if(from===to||!item.text.slice(from,to).trim())return null;
@@ -884,7 +897,7 @@ function splitMobileChordLines(group,columns){
   if(end<length){
    let candidate=end;
    // Keep tab stops aligned when a continuation starts on a new visual line.
-   const valid=(column,wordBoundary)=>(!hasTabs||column%4===0)&&items.every(item=>canSplit(item,column,wordBoundary));
+   const valid=(column,wordBoundary)=>(!hasTabs||column%4===0)&&items.every(item=>canSplit(item,column,wordBoundary))&&chordsStayWithLyrics(column);
    while(candidate>start&&!valid(candidate,true))candidate--;
    if(candidate===start){candidate=end;while(candidate>start&&!valid(candidate,false))candidate--;}
    if(candidate===start)return false;
@@ -935,7 +948,7 @@ function render(){
    }
    let chordIndex=0;
    for(const chord of div.querySelectorAll('.chord')){
-     chord.contentEditable='true';
+     chord.contentEditable=String(!document.body.classList.contains('fullscreen'));
      chord.spellcheck=false;
      chord.dataset.original=chord.textContent;
      chord.dataset.lineIndex=String(lineIndex);
@@ -951,15 +964,38 @@ function render(){
 function validChord(value){
  return new RegExp('^'+CHORD_TOKEN+'$').test(value);
 }
-function caretOffsetInLine(lineElement,clientX,clientY){
- const rangePoint=document.caretRangeFromPoint?document.caretRangeFromPoint(clientX,clientY):document.caretPositionFromPoint?document.caretPositionFromPoint(clientX,clientY):null;
- if(!rangePoint)return lineElement.textContent.length;
- const container=rangePoint.startContainer||rangePoint.offsetNode;
- const offset=rangePoint.startOffset??rangePoint.offset??0;
- if(!container||!lineElement.contains(container))return clientX<lineElement.getBoundingClientRect().left+lineElement.clientWidth/2?0:lineElement.textContent.length;
+function caretRangeInLine(lineElement,clientX,clientY){
+ const point=document.caretRangeFromPoint?document.caretRangeFromPoint(clientX,clientY):document.caretPositionFromPoint?document.caretPositionFromPoint(clientX,clientY):null;
+ if(!point)return null;
+ const container=point.startContainer||point.offsetNode,offset=point.startOffset??point.offset;
+ if(!container||!lineElement.contains(container))return null;
  const range=document.createRange();
- range.selectNodeContents(lineElement);
- try{range.setEnd(container,offset);return range.toString().length;}catch{return lineElement.textContent.length;}
+ range.setStart(container,offset);range.collapse(true);
+ const chord=(container.nodeType===Node.ELEMENT_NODE?container:container.parentElement)?.closest('.chord');
+ if(chord&&lineElement.contains(chord)){
+  const prefix=document.createRange();prefix.selectNodeContents(chord);prefix.setEnd(container,offset);
+  if(prefix.toString().length<chord.textContent.length/2)range.setStartBefore(chord);else range.setStartAfter(chord);
+  range.collapse(true);
+ }
+ return range;
+}
+function cleanLineBoundaries(line){
+ let text=line,boundaries=Array.from({length:line.length+1},(_,index)=>index);
+ const replace=(pattern,replacement)=>{
+  let result='',mapped=[boundaries[0]],last=0,match;
+  while((match=pattern.exec(text))!==null){
+   for(let i=last;i<match.index;i++){result+=text[i];mapped.push(boundaries[i+1]);}
+   const value=replacement(match);
+   if(value){result+=value;for(let i=0;i<value.length;i++)mapped.push(boundaries[match.index+match[0].length]);}
+   else mapped[mapped.length-1]=boundaries[match.index+match[0].length];
+   last=match.index+match[0].length;
+  }
+  for(let i=last;i<text.length;i++){result+=text[i];mapped.push(boundaries[i+1]);}
+  text=result;boundaries=mapped;
+ };
+ replace(/\b\d+(?:\.\d+){1,}\b/g,()=> ' ');
+ replace(new RegExp('(^|\\s)\\d+\\s*(?='+CHORD_TOKEN+'(?=$|[\\s),;:—–-]))','g'),match=>match[1]);
+ return {text,boundaries};
 }
 function mappedTransposeLine(line,from,to){
  if(!from||!to||!(from in NOTE_PITCH)||!(to in NOTE_PITCH)||NOTE_PITCH[from]===NOTE_PITCH[to]){
@@ -997,10 +1033,18 @@ function placeChordOnLine(lineElement,clientX,clientY){
    $('chordInsertHint').textContent='Toque sobre uma linha da cifra, fora do título da seção.';
    return;
  }
+ const caret=caretRangeInLine(lineElement,clientX,clientY);
+ if(!caret){$('chordInsertHint').textContent='Não consegui identificar esse ponto. Toque novamente sobre o texto da cifra.';return;}
+ const prefix=document.createRange();prefix.selectNodeContents(lineElement);prefix.setEnd(caret.startContainer,caret.startOffset);
+ const prefixContents=prefix.cloneContents();
+ prefixContents.querySelectorAll('.chord-placement-preview').forEach(preview=>preview.remove());
+ const localOffset=prefixContents.textContent.length;
+ chordPendingPlacement=null;$('confirmChordBtn').hidden=true;
+ document.querySelectorAll('.chord-placement-preview').forEach(preview=>preview.remove());
  const lineIndex=Number(lineElement.dataset.lineIndex),rawLines=$('source').value.split(/\r?\n/),preparedLines=rawLines.map(cleanLine);
  const fromKey=detectOriginalKey(preparedLines),toKey=$('toKey').value;
  const mapped=mappedTransposeLine(preparedLines[lineIndex],fromKey,toKey),displayLine=mapped.text;
- const offset=Math.max(0,Math.min(displayLine.length,Number(lineElement.dataset.lineOffset||0)+caretOffsetInLine(lineElement,clientX,clientY)));
+ const offset=Math.max(0,Math.min(displayLine.length,Number(lineElement.dataset.lineOffset||0)+localOffset));
  const before=displayLine.slice(0,offset),after=displayLine.slice(offset);
  const leftGap=before&&!/\s$/.test(before)?' ':'',rightGap=after&&!/^\s/.test(after)?' ':'';
  let sourceChord=value;
@@ -1008,21 +1052,14 @@ function placeChordOnLine(lineElement,clientX,clientY){
    sourceChord=transposeChord(value,NOTE_PITCH[fromKey]-NOTE_PITCH[toKey],fromKey.includes('b'));
  }
  const rawPrepared=preparedLines[lineIndex];
- const sourceOffset=mapped.boundaries[offset]??rawPrepared.length;
- const sourceBefore=rawPrepared.slice(0,sourceOffset),sourceAfter=rawPrepared.slice(sourceOffset);
- chordPendingPlacement={lineIndex,sourceOffset,sourceBefore,sourceAfter,leftGap,rightGap,sourceChord,value};
- document.querySelectorAll('.chord-placement-preview').forEach(preview=>preview.remove());
- const rangePoint=document.caretRangeFromPoint?document.caretRangeFromPoint(clientX,clientY):null;
+ const cleanedOffset=mapped.boundaries[offset]??rawPrepared.length;
+ const sourceOffset=cleanLineBoundaries(rawLines[lineIndex]).boundaries[cleanedOffset];
+ chordPendingPlacement={lineIndex,sourceOffset,sourceLine:rawLines[lineIndex],leftGap,rightGap,sourceChord,value};
  const preview=document.createElement('span');
  preview.className='chord-placement-preview';
  preview.contentEditable='false';
  preview.textContent=value;
- if(rangePoint&&lineElement.contains(rangePoint.startContainer)){
-   const range=document.createRange();
-   range.setStart(rangePoint.startContainer,rangePoint.startOffset);
-   range.collapse(true);
-   range.insertNode(preview);
- }else lineElement.appendChild(preview);
+ caret.insertNode(preview);
  $('confirmChordBtn').hidden=false;
  $('chordInsertHint').textContent=`Local marcado para ${value}. Confira a posição e toque em Confirmar posição.`;
 }
@@ -1036,14 +1073,14 @@ function cancelChordPlacement(){
 async function confirmChordPlacement(){
  if(!chordPendingPlacement)return;
  const pending=chordPendingPlacement,rawLines=$('source').value.split(/\r?\n/);
- if(pending.lineIndex<0||pending.lineIndex>=rawLines.length){
+ if(pending.lineIndex<0||pending.lineIndex>=rawLines.length||rawLines[pending.lineIndex]!==pending.sourceLine){
    $('chordInsertHint').textContent='A cifra mudou. Escolha novamente o local.';
    cancelChordPlacement();
    return;
  }
  const sourceLine=rawLines[pending.lineIndex];
  const cleanedLine=sourceLine.replace(/\r/g,'');
- rawLines[pending.lineIndex]=cleanedLine.slice(0,pending.sourceOffset)+(pending.sourceBefore&&!/\s$/.test(pending.sourceBefore)?pending.leftGap:'')+pending.sourceChord+(pending.sourceAfter&&!/^\s/.test(pending.sourceAfter)?pending.rightGap:'')+cleanedLine.slice(pending.sourceOffset);
+ rawLines[pending.lineIndex]=cleanedLine.slice(0,pending.sourceOffset)+pending.leftGap+pending.sourceChord+pending.rightGap+cleanedLine.slice(pending.sourceOffset);
  $('source').value=rawLines.join('\n');
  cancelChordPlacement();
  persist();
@@ -1214,9 +1251,11 @@ $('folderPicker').addEventListener('change',async event=>{const files=[...event.
 $('sampleBtn').onclick=async()=>{await disposePdfViewer();sourceFromPdf=false;currentFileBlob=null;currentFileName='';currentFileType='';$('toKey').value='';$('source').value=sample;$('songName').value='Se Eu Não Te Ouvir';$('bpm').value=70;render();};
 $('bpm').oninput=()=>{const bpm=boundedNumber('bpm',30,260,70);$('bpmRead').textContent=bpm;$('viewMeta').textContent=`${bpm} BPM · ${boundedNumber('beats',1,12,4)}/4`;if(metroTimer)startMetro();persist();};
 $('beats').oninput=()=>{updateBeat();$('viewMeta').textContent=`${boundedNumber('bpm',30,260,70)} BPM · ${boundedNumber('beats',1,12,4)}/4`;if(metroTimer)startMetro();persist();};
-$('speed').oninput=()=>{$('speedVal').textContent=$('speed').value+'%';persist();};
+$('speed').oninput=()=>{$('speedVal').textContent=$('fullSpeedVal').textContent=$('speed').value+'%';persist();};
 $('slowerBtn').onclick=()=>{$('speed').value=Math.max(1,Number($('speed').value)-1);$('speed').oninput();};
 $('fasterBtn').onclick=()=>{$('speed').value=Math.min(100,Number($('speed').value)+1);$('speed').oninput();};
+$('fullSlowerBtn').onclick=()=>$('slowerBtn').click();
+$('fullFasterBtn').onclick=()=>$('fasterBtn').click();
 $('volume').oninput=()=>persist();
 $('tapBtn').onclick=()=>{const now=performance.now();if(lastTap&&now-lastTap<2000){taps.push(60000/(now-lastTap));if(taps.length>5)taps.shift();const avg=taps.reduce((a,b)=>a+b,0)/taps.length;$('bpm').value=String(Math.round(avg));$('bpm').oninput();}else taps=[];lastTap=now;$('status').textContent=taps.length?`Tap tempo: ${Math.round(taps.reduce((a,b)=>a+b,0)/taps.length)} BPM`:'Toque mais vezes no ritmo para calcular o andamento.';};
 $('fullBtn').onclick=async()=>{
@@ -1239,16 +1278,21 @@ $('fullBtn').onclick=async()=>{
   setFullscreenUi(true,true);
  }
 };
-let readingZoom=1,pinchState=null;
+let readingZoom=1,pinchState=null,gestureActive=false,lastPinchPoint=null;
 function setReadingWidth(){
  const viewer=$('viewer'),style=getComputedStyle(viewer);
  $('readingContent').style.width=`${Math.max(1,viewer.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight))}px`;
 }
 function setFullscreenUi(active,fallback=false){
+ if(active){
+  if(document.activeElement?.matches('.chord[contenteditable="true"]'))document.activeElement.blur();
+  cancelChordPlacement();$('chordInserter').classList.remove('open');
+ }
  fallbackFullscreen=active&&fallback;
  document.body.classList.toggle('fullscreen',active);
  document.body.classList.toggle('iphone-pinch-zoom',active&&/iPhone|iPod/i.test(navigator.userAgent)&&CSS.supports('zoom','1'));
- if(!active){readingZoom=1;pinchState=null;$('readingContent').style.zoom='';$('readingContent').style.width='';}
+ for(const chord of $('rendered').querySelectorAll('.chord'))chord.contentEditable=String(!active);
+ if(!active){readingZoom=1;pinchState=null;gestureActive=false;lastPinchPoint=null;$('readingContent').style.zoom='';$('readingContent').style.width='';}
  $('fullBtn').textContent=active?'Sair da tela cheia':'Tela cheia';
  $('fullBtn').setAttribute('aria-pressed',String(active));
  if(pdfDocument)requestAnimationFrame(resizePdfPages);
@@ -1258,26 +1302,52 @@ function pinchGeometry(touches){
  const a=touches[0],b=touches[1];
  return {distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2};
 }
-$('viewer').addEventListener('touchstart',event=>{
- if(!document.body.classList.contains('iphone-pinch-zoom'))return;
- if(event.touches.length!==2){pinchState=null;return;}
- const point=pinchGeometry(event.touches);if(!point.distance)return;
+function beginReadingPinch(point){
  const rect=$('readingContent').getBoundingClientRect();
  pinchState={distance:point.distance,zoom:readingZoom,x:(point.x-rect.left)/readingZoom,y:(point.y-rect.top)/readingZoom};
- if(event.cancelable)event.preventDefault();
-},{passive:false});
-$('viewer').addEventListener('touchmove',event=>{
- if(!pinchState||event.touches.length!==2)return;
- if(event.cancelable)event.preventDefault();
- const point=pinchGeometry(event.touches),viewer=$('viewer'),content=$('readingContent');
- readingZoom=Math.max(0.75,Math.min(3,pinchState.zoom*point.distance/pinchState.distance));
+}
+function updateReadingPinch(scale,point){
+ const viewer=$('viewer'),content=$('readingContent');
+ readingZoom=Math.max(0.75,Math.min(3,pinchState.zoom*scale));
  setReadingWidth();content.style.zoom=String(readingZoom);
  const rect=content.getBoundingClientRect();
  viewer.scrollLeft+=rect.left+pinchState.x*readingZoom-point.x;
  viewer.scrollTop+=rect.top+pinchState.y*readingZoom-point.y;
+}
+$('viewer').addEventListener('touchstart',event=>{
+ if(!document.body.classList.contains('iphone-pinch-zoom'))return;
+ if(event.touches.length!==2){pinchState=null;return;}
+ const point=pinchGeometry(event.touches);if(!point.distance)return;lastPinchPoint=point;
+ beginReadingPinch(point);
 },{passive:false});
-for(const name of ['touchend','touchcancel'])$('viewer').addEventListener(name,event=>{if(event.touches.length<2)pinchState=null;});
-for(const name of ['gesturestart','gesturechange','gestureend'])$('viewer').addEventListener(name,event=>{if(document.body.classList.contains('iphone-pinch-zoom')&&event.cancelable)event.preventDefault();},{passive:false});
+$('viewer').addEventListener('touchmove',event=>{
+ if(!pinchState||event.touches.length!==2)return;
+ if(event.cancelable)event.preventDefault();
+ const point=pinchGeometry(event.touches);lastPinchPoint=point;
+ if(!gestureActive)updateReadingPinch(point.distance/pinchState.distance,point);
+},{passive:false});
+$('viewer').addEventListener('touchend',event=>{if(event.touches.length<2)pinchState=null;});
+$('viewer').addEventListener('touchcancel',()=>{pinchState=null;gestureActive=false;lastPinchPoint=null;});
+$('viewer').addEventListener('gesturestart',event=>{
+ if(!document.body.classList.contains('iphone-pinch-zoom'))return;
+ if(event.cancelable)event.preventDefault();
+ gestureActive=true;
+ const rect=$('viewer').getBoundingClientRect();
+ const point=lastPinchPoint||{x:Number.isFinite(event.clientX)?event.clientX:rect.left+rect.width/2,y:Number.isFinite(event.clientY)?event.clientY:rect.top+rect.height/2};
+ beginReadingPinch({...point,distance:1});
+},{passive:false});
+$('viewer').addEventListener('gesturechange',event=>{
+ if(!gestureActive||!pinchState)return;
+ if(event.cancelable)event.preventDefault();
+ const rect=$('viewer').getBoundingClientRect();
+ const point=lastPinchPoint||{x:Number.isFinite(event.clientX)?event.clientX:rect.left+rect.width/2,y:Number.isFinite(event.clientY)?event.clientY:rect.top+rect.height/2};
+ if(Number.isFinite(event.scale)&&event.scale>0)updateReadingPinch(event.scale,point);
+},{passive:false});
+$('viewer').addEventListener('gestureend',event=>{
+ if(!gestureActive)return;
+ if(event.cancelable)event.preventDefault();
+ gestureActive=false;pinchState=null;lastPinchPoint=null;
+},{passive:false});
 document.addEventListener('fullscreenchange',()=>setFullscreenUi(Boolean(document.fullscreenElement)));
 window.addEventListener('resize',()=>{if($('readingContent').style.zoom)setReadingWidth();requestAnimationFrame(fitMobileChordLines);if(pdfDocument)requestAnimationFrame(resizePdfPages);});
 document.addEventListener('visibilitychange',()=>{scrollLastTime=0;if(document.hidden&&metroTimer)stopMetro();});
@@ -1292,7 +1362,7 @@ $('wordFile').addEventListener('change',async e=>{const file=e.target.files&&e.t
 $('chordInsertToggle').onclick=()=>{
  const open=!$('chordInserter').classList.contains('open');
  $('chordInserter').classList.toggle('open',open);
- if(!open){chordPlacementActive=false;$('rendered').classList.remove('chord-placement-active');}
+ if(!open)cancelChordPlacement();
 };
 $('chordInsertClose').onclick=()=>{
  cancelChordPlacement();$('chordInserter').classList.remove('open');
@@ -1325,8 +1395,11 @@ function finishChordDrag(){
 }
 $('chordDragHandle').addEventListener('pointerup',finishChordDrag);
 $('chordDragHandle').addEventListener('pointercancel',finishChordDrag);
+$('rendered').addEventListener('pointerdown',event=>{
+ if(chordPlacementActive&&event.target.closest('.chord'))event.preventDefault();
+});
 $('rendered').addEventListener('click',event=>{
- const line=event.target.closest('[data-line-index]');
+ const line=event.target.closest('#rendered > [data-line-index]');
  if(line)placeChordOnLine(line,event.clientX,event.clientY);
 });
 $('rendered').addEventListener('focusin',event=>{
